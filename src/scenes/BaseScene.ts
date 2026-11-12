@@ -14,6 +14,9 @@ const KEYMAP: Record<string, Action> = {
   ArrowRight: 'right', KeyD: 'right',
 };
 
+/** Клавиши, которым нельзя давать прокручивать страницу. Гасит их сам Phaser. */
+const GAME_CAPTURE = ['SPACE', 'UP', 'DOWN', 'LEFT', 'RIGHT', 'BACKSPACE'];
+
 export interface TextOpts {
   size?: number; // размер в «игровых» пикселях
   color?: string;
@@ -64,6 +67,7 @@ export abstract class BaseScene extends Phaser.Scene {
   /** Подписка на клавиши с автоматической отпиской при выходе из сцены. */
   protected onKey(handler: (a: Action, e: KeyboardEvent) => void, onUp?: (a: Action, e: KeyboardEvent) => void): void {
     const kb = this.input.keyboard!;
+    kb.addCapture(GAME_CAPTURE);
     const down = (e: KeyboardEvent) => {
       unlockAudio();
       if (this.leaving) return;

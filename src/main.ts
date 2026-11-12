@@ -10,9 +10,9 @@ import { MapScene } from './scenes/MapScene';
 import { LocationIntroScene, LocationStubScene } from './scenes/LocationScenes';
 import { EndingScene } from './scenes/EndingScene';
 
-// Не даём пробелу и стрелкам прокручивать страницу.
-const GAME_KEYS = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Backspace'];
-window.addEventListener('keydown', (e) => { if (GAME_KEYS.includes(e.code)) e.preventDefault(); });
+// Прокрутку страницы пробелом и стрелками гасит сам Phaser — см. GAME_CAPTURE в BaseScene.
+// Свой обработчик с preventDefault здесь вешать нельзя: он срабатывает раньше Phaser,
+// а Phaser пропускает события с defaultPrevented, и управление перестаёт работать.
 
 async function start(): Promise<void> {
   // Ждём пиксельный шрифт (если файла нет — через секунду стартуем с запасным).
@@ -27,7 +27,7 @@ async function start(): Promise<void> {
     }
   }
 
-  new Phaser.Game({
+  const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'game',
     width: W * ZOOM,
@@ -39,6 +39,10 @@ async function start(): Promise<void> {
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
     scene: [BootScene, TitleScene, IntroScene, QuestionScene, SelectScene, DetailScene, MapScene, LocationIntroScene, LocationStubScene, EndingScene],
   });
+
+  // Доступ к игре из консоли браузера: удобно отлаживать и прогонять сцены.
+  // Только в режиме разработки — в собранную игру это не попадает.
+  if (import.meta.env.DEV) (window as Window & { game?: Phaser.Game }).game = game;
 }
 
 void start();

@@ -67,6 +67,9 @@ export class MapScene extends BaseScene {
 
     const here = LOCATIONS[this.s.current];
     this.nika = this.add.sprite(here.x, here.y + 3, 'nika', 'down0').setOrigin(0.5, 1).setDepth(10);
+    // Phaser переиспользует объект сцены, поэтому поле нужно сбросить:
+    // иначе во втором прохождении здесь осталась бы ссылка на уничтоженного аиста.
+    this.stork = undefined;
     if (this.s.guide.present) {
       this.stork = this.add.sprite(here.x + STORK_DX, here.y + 3, 'stork', 'idle').setOrigin(0.5, 1).setDepth(9).play('stork-idle');
     }
