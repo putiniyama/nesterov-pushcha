@@ -66,6 +66,50 @@ export const P = {
   night: '#0f1424',
   night2: '#1a2340',
   moon: '#f3ecd0',
+
+  // Опушка и пугало
+  pumpkin: '#e0782a',
+  pumpkinLight: '#f4a24a',
+  pumpkinDark: '#a44f1c',
+  stem: '#4f6b2a',
+  straw: '#e6c66c',
+  strawLight: '#f4e09a',
+  strawDark: '#b89440',
+  wood: '#8a5f3a',
+  woodDark: '#5b3b24',
+  shirt: '#5a6fa8',
+  shirtDark: '#3e4f80',
+  patch: '#c8463a',
+  flowerBlue: '#5d7fd6',
+  flowerPink: '#e690b4',
+  dirt: '#b39066',
+  dirtDark: '#8f6e4a',
+  dirtLight: '#ccab7e',
+  meadow: '#7aa84a',
+  meadow2: '#8db855',
+  meadowDark: '#5f8b38',
+
+  // Водонапорная башня
+  brick: '#9c4a32',
+  brickLight: '#b45c3c',
+  brickDark: '#743424',
+  mortar: '#c9a98a',
+  metal: '#7d8794',
+  metalLight: '#a3acb8',
+  metalDark: '#4f5764',
+  rust: '#a4552c',
+  rustLight: '#d07a3e',
+  rustDark: '#6e3520',
+  cobble: '#8d8577',
+  cobbleDark: '#6b6458',
+
+  // бой
+  hp: '#5fd068',
+  hpDark: '#2f7a3a',
+  hurt: '#e8584a',
+  mercy: '#f2e04e',
+  spark: '#ffd84a',
+  sparkCore: '#fff6c8',
 } as const;
 
 export type Color = string;

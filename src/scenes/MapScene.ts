@@ -4,10 +4,12 @@ import { W, H } from '../config';
 import { P, hex } from '../art/palette';
 import { composeMap, Reveal, MAP_W, MAP_H } from '../art/map';
 import { LOCATIONS } from '../data/locations';
-import { GUIDE_LINES, GUIDE_NAME } from '../data/story';
+import { GUIDE_LINES, GUIDE_NAME, GUIDE_HELLO_AGAIN } from '../data/story';
 import { DialogBox } from '../ui/DialogBox';
-import { Sfx } from '../ui/sfx';
-import { Session, Storage } from '../state/storage';
+import { ChoiceBox } from '../ui/ChoiceBox';
+import { SlotMenu } from '../ui/SlotMenu';
+import { Sfx, Music } from '../ui/sfx';
+import { Session, Storage, Slots } from '../state/storage';
 import { SaveData, nextGuideEvent, applyGuideEvent, completedCount, isGameFinished, GuideEvent } from '../state/GameState';
 import type { Dir } from '../art/characters';
 
@@ -24,6 +26,8 @@ export class MapScene extends BaseScene {
   private status!: Phaser.GameObjects.Text;
   private toast!: Phaser.GameObjects.Text;
   private dialog!: DialogBox;
+  private menu!: ChoiceBox;
+  private slots!: SlotMenu;
   private moving = false;
   private busy = false; // идёт сцена с гидом
 
@@ -31,6 +35,7 @@ export class MapScene extends BaseScene {
 
   create(): void {
     this.setup(P.ink);
+    Music.stop();
     if (!Session.save) { this.scene.start('Title'); return; }
     this.s = Session.save;
     this.moving = false;
@@ -74,6 +79,8 @@ export class MapScene extends BaseScene {
       this.stork = this.add.sprite(here.x + STORK_DX, here.y + 3, 'stork', 'idle').setOrigin(0.5, 1).setDepth(9).play('stork-idle');
     }
     this.dialog = new DialogBox(this);
+    this.menu = new ChoiceBox(this);
+    this.slots = new SlotMenu(this);
     this.refreshLabels();
     this.onKey((a, e) => this.handle(a, e));
 
@@ -88,7 +95,7 @@ export class MapScene extends BaseScene {
       : this.textures.createCanvas('map', MAP_W, MAP_H)) as Phaser.Textures.CanvasTexture;
     const reveals: Reveal[] = [];
     this.s.completed.forEach((c, i) => {
-      if (c) reveals.push({ x: LOCATIONS[i].x, y: LOCATIONS[i].y, r: c === 'spare' ? 36 : 26, kind: c === 'spare' ? 'good' : 'bad' });
+      if (c) reveals.push({ x: LOCATIONS[i].x, y: LOCATIONS[i].y, r: c === 'erase' ? 26 : 36, kind: c === 'erase' ? 'bad' : 'good' });
     });
     const color = this.textures.get('map_color').getSourceImage() as HTMLCanvasElement;
     composeMap(tex.getContext(), color, reveals);
@@ -103,7 +110,7 @@ export class MapScene extends BaseScene {
     LOCATIONS.forEach((l, i) => {
       const done = this.s.completed[i];
       const open = i <= this.s.unlocked;
-      const fillC = done === 'spare' ? P.gold : done === 'erase' ? P.ink3 : open ? P.paper : P.fog;
+      const fillC = done === 'spare' || done === 'calm' ? P.gold : done === 'erase' ? P.ink3 : open ? P.paper : P.fog;
       const edge = done === 'erase' ? P.red : open ? P.ink : P.ink3;
       disc(g, l.x, l.y, 5, edge);
       disc(g, l.x, l.y, 4, fillC);
@@ -122,9 +129,9 @@ export class MapScene extends BaseScene {
   private refreshLabels(): void {
     const l = LOCATIONS[this.s.current];
     const done = this.s.completed[this.s.current];
-    const mark = done === 'spare' ? '  (цвет вернулся)' : done === 'erase' ? '  (стёрто)' : '';
+    const mark = done === 'spare' || done === 'calm' ? '  (цвет вернулся)' : done === 'erase' ? '  (стёрто)' : '';
     this.title.setText(`${l.id + 1}. ${l.name}${mark}`);
-    this.status.setText(`Спасено: ${this.s.completed.filter((c) => c === 'spare').length} / ${LOCATIONS.length}`);
+    this.status.setText(`Спасено: ${this.s.completed.filter((c) => c === 'spare' || c === 'calm').length} / ${LOCATIONS.length}`);
   }
 
   private say(msg: string): void {
@@ -137,11 +144,12 @@ export class MapScene extends BaseScene {
 
   private handle(a: Action, e: KeyboardEvent): void {
     if (this.dialog.handle(a)) return;
+    if (this.slots.handle(a)) return;
+    if (this.menu.active) { if (a === 'cancel') { Sfx.cancel(); this.menu.close(); } else this.menu.handle(a); return; }
     if (this.busy || this.moving) return;
     if (a === 'cancel') {
-      Storage.save(this.s);
-      Sfx.cancel();
-      this.go('Title');
+      Sfx.confirm();
+      this.openMenu();
       return;
     }
     if (a === 'confirm') {
@@ -195,6 +203,24 @@ export class MapScene extends BaseScene {
     }
   }
 
+  // ---------- меню: сохранения ----------
+
+  private openMenu(): void {
+    this.menu.show(['Сохранить', 'Главное меню', 'Назад'], (i) => {
+      if (i === 0) {
+        this.slots.open('save', (n) => {
+          Slots.save(n, this.s);
+          Storage.save(this.s);
+          Sfx.magic();
+          this.say(`Сохранено в слот ${n}`);
+        }, () => this.openMenu());
+      } else if (i === 1) {
+        Storage.save(this.s);
+        this.go('Title');
+      }
+    });
+  }
+
   // ---------- гид ----------
 
   private runGuide(): void {
@@ -212,7 +238,8 @@ export class MapScene extends BaseScene {
   }
 
   private guideTalk(e: GuideEvent, done: () => void): void {
-    this.dialog.show({ name: GUIDE_NAME, portrait: 'portrait_stork', pitch: 0.75 }, GUIDE_LINES[e], done);
+    const lines = e === 'hello' && Session.meta.runsCompleted > 0 ? GUIDE_HELLO_AGAIN : GUIDE_LINES[e];
+    this.dialog.show({ name: GUIDE_NAME, portrait: 'portrait_stork', pitch: 0.75 }, lines, done);
   }
 
   private storkArrives(done: () => void): void {

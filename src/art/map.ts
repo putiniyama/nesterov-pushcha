@@ -149,6 +149,13 @@ export function drawMapColor(): HTMLCanvasElement {
   fill(ctx, 200, 39, 10, 1, P.roof2);
   fill(ctx, 204, 36, 2, 3, P.wall);
   px(ctx, 204, 37, P.ink3);
+  // Опушка за городом: кромка леса и поле
+  for (const [x, y] of [[230, 50], [235, 52], [240, 55], [222, 51], [238, 62], [244, 60]] as const) {
+    disc(ctx, x, y, 2, P.forest);
+    px(ctx, x - 1, y - 1, P.forest2);
+  }
+  fill(ctx, 224, 62, 1, 2, P.wall); // пугало
+  fill(ctx, 223, 62, 3, 1, P.tie);
   // водонапорная башня
   fill(ctx, 167, 52, 2, 6, P.roof2);
   fill(ctx, 165, 49, 6, 3, P.roof);

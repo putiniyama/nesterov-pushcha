@@ -5,7 +5,8 @@ import { P } from '../art/palette';
 import { GAME_TITLE, GREETING } from '../data/story';
 import { Typewriter } from '../ui/Typewriter';
 import { Sfx } from '../ui/sfx';
-import { Session, Storage } from '../state/storage';
+import { Session, Storage, Slots } from '../state/storage';
+import { SlotMenu } from '../ui/SlotMenu';
 import { newMeta } from '../state/GameState';
 
 /** Кадр 1: название появляется анимацией, потом приветствие и меню. */
@@ -17,6 +18,7 @@ export class TitleScene extends BaseScene {
   private press?: Phaser.GameObjects.Text;
   private greetTw?: Typewriter;
   private greet?: Phaser.GameObjects.Text;
+  private slots!: SlotMenu;
   private introObjs: { obj: Phaser.GameObjects.Text; y: number; breathe: boolean }[] = [];
 
   constructor() { super('Title'); }
@@ -27,6 +29,7 @@ export class TitleScene extends BaseScene {
     this.sel = 0;
     this.introObjs = [];
     this.add.image(0, 0, 'title_bg').setOrigin(0, 0);
+    this.slots = new SlotMenu(this);
     this.fog('fog_dark', 112, 0.55, 26000);
     this.fog('fog_light', 124, 0.45, 18000);
     this.storkFlyBy();
@@ -95,6 +98,7 @@ export class TitleScene extends BaseScene {
     const save = Storage.loadSave();
     this.menu = [];
     if (save) this.menu.push({ label: 'Продолжить', act: () => { Session.save = save; this.go('Map'); } });
+    if (Slots.any()) this.menu.push({ label: 'Загрузить', act: () => this.openLoad() });
     this.menu.push({ label: 'Новая игра', act: () => { Session.save = null; this.go('Intro'); } });
     const band = this.add.graphics();
     band.fillStyle(0x0f1424, 0.75).fillRect(W / 2 - 60, 120, 120, 8 + this.menu.length * 12);
@@ -106,6 +110,17 @@ export class TitleScene extends BaseScene {
     this.refreshMenu();
   }
 
+  private openLoad(): void {
+    this.slots.open('load', (n) => {
+      const sl = Slots.load(n);
+      if (!sl) return;
+      Session.save = sl.data;
+      Storage.save(sl.data); // загруженная игра становится и автосохранением («Продолжить»)
+      Sfx.magic();
+      this.go('Map', undefined, 500);
+    }, () => { /* просто закрыли */ });
+  }
+
   private refreshMenu(): void {
     this.menuTexts.forEach((t, i) => {
       t.setText(i === this.sel ? `> ${this.menu[i].label} <` : this.menu[i].label);
@@ -114,6 +129,7 @@ export class TitleScene extends BaseScene {
   }
 
   private handle(a: Action): void {
+    if (this.slots.handle(a)) return;
     if (this.stage === 'intro') {
       // нетерпеливым — сразу всё
       if (a === 'confirm') { this.introObjs.forEach(({ obj, y, breathe }, i) => {

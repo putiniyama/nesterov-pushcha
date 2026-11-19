@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  newGame, newMeta, completeLocation, nextGuideEvent, applyGuideEvent, isBadRoute, finishRun,
+  newGame, newMeta, completeLocation, completeEncounter, growPower, GUIDE_RETURNS_AFTER, nextGuideEvent, applyGuideEvent, isBadRoute, finishRun,
 } from '../src/state/GameState';
 
 function playEvents(s: ReturnType<typeof newGame>) {
@@ -59,4 +59,53 @@ test('открытие точек и концовки', () => {
   assert.equal(s.unlocked, 8);
   assert.equal(finishRun(meta, s), 'good');
   assert.equal(meta.runsCompleted, 1);
+});
+
+test('Блёклые: двигают Память и Пустоту, но не открывают карту', () => {
+  const s = newGame('nika', newMeta());
+  completeEncounter(s, 'spare');
+  completeEncounter(s, 'erase');
+  assert.equal(s.memory, 1);
+  assert.equal(s.emptiness, 1);
+  assert.equal(s.unlocked, 0);
+});
+
+test('башня: двое Блёклых и Хранитель пощажены — путь добрый', () => {
+  const s = newGame('nika', newMeta());
+  completeLocation(s, 0, 'calm');
+  completeEncounter(s, 'spare');
+  completeEncounter(s, 'spare');
+  completeLocation(s, 1, 'spare');
+  assert.equal(isBadRoute(s), false);
+});
+
+test('башня: развеян один Блёклый из трёх встреч — уже плохой путь (порог 30%)', () => {
+  const s = newGame('nika', newMeta());
+  completeLocation(s, 0, 'calm');
+  completeEncounter(s, 'erase');
+  assert.equal(isBadRoute(s), false); // пока встреч меньше трёх
+  completeEncounter(s, 'spare');
+  completeLocation(s, 1, 'spare');
+  assert.equal(isBadRoute(s), true);
+});
+
+test('Тимофей возвращается после пяти новых игр без него', () => {
+  const meta = newMeta();
+  meta.runsCompleted = 1;
+  const guided: boolean[] = [];
+  for (let i = 0; i < GUIDE_RETURNS_AFTER * 2 + 2; i++) guided.push(newGame('nika', meta).guide.present);
+  assert.deepEqual(guided, [false, false, false, false, false, true, false, false, false, false, false, true]);
+});
+
+test('пока игра не пройдена, гид есть в каждой новой игре', () => {
+  const meta = newMeta();
+  for (let i = 0; i < 7; i++) assert.equal(newGame('nika', meta).guide.present, true);
+});
+
+test('сила Ники растёт на 1–2% за развеянного врага', () => {
+  const s = newGame('nika', newMeta());
+  assert.equal(s.power, 0);
+  assert.equal(growPower(s, () => 0.1), 1);
+  assert.equal(growPower(s, () => 0.9), 2);
+  assert.equal(s.power, 3);
 });

@@ -76,6 +76,7 @@ export class DetailScene extends BaseScene {
       Sfx.magic();
       Session.save = newGame(this.hero.id, Session.meta);
       Storage.save(Session.save);
+      Storage.saveMeta(Session.meta); // счётчик игр без гида
       this.go('Map', undefined, 700);
     }
   }

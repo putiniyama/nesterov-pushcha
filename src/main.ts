@@ -9,6 +9,9 @@ import { DetailScene } from './scenes/DetailScene';
 import { MapScene } from './scenes/MapScene';
 import { LocationIntroScene, LocationStubScene } from './scenes/LocationScenes';
 import { EndingScene } from './scenes/EndingScene';
+import { OpushkaScene } from './scenes/OpushkaScene';
+import { BattleScene } from './scenes/BattleScene';
+import { TowerScene } from './scenes/TowerScene';
 
 // Прокрутку страницы пробелом и стрелками гасит сам Phaser — см. GAME_CAPTURE в BaseScene.
 // Свой обработчик с preventDefault здесь вешать нельзя: он срабатывает раньше Phaser,
@@ -37,7 +40,7 @@ async function start(): Promise<void> {
     roundPixels: true,
     audio: { noAudio: true }, // звуки синтезируем сами (src/ui/sfx.ts)
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-    scene: [BootScene, TitleScene, IntroScene, QuestionScene, SelectScene, DetailScene, MapScene, LocationIntroScene, LocationStubScene, EndingScene],
+    scene: [BootScene, TitleScene, IntroScene, QuestionScene, SelectScene, DetailScene, MapScene, LocationIntroScene, LocationStubScene, OpushkaScene, TowerScene, BattleScene, EndingScene],
   });
 
   // Доступ к игре из консоли браузера: удобно отлаживать и прогонять сцены.

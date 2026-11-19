@@ -53,8 +53,9 @@ function nikaHead(g: PixelGrid, y0: number, dir: Dir): void {
   }
 }
 
-export function nikaFrame(dir: Dir, frame: number): PixelGrid {
-  if (dir === 'right') return nikaFrame('left', frame).mirrored();
+/** outline=false — без обводки (для боевых поз, куда ещё дорисовываются предметы). */
+export function nikaFrame(dir: Dir, frame: number, outline = true): PixelGrid {
+  if (dir === 'right') return nikaFrame('left', frame, outline).mirrored();
   const g = new PixelGrid(HERO_W, HERO_H);
   const bob = frame === 2 || frame === 4 ? 1 : 0;
   const y0 = 1 + bob;
@@ -113,7 +114,7 @@ export function nikaFrame(dir: Dir, frame: number): PixelGrid {
   }
 
   nikaHead(g, y0, dir);
-  return g.outline();
+  return outline ? g.outline() : g;
 }
 
 // ---------- силуэты будущих героев ----------

@@ -1,7 +1,10 @@
 import { LOCATIONS, LAST_LOCATION } from '../data/locations';
 
-/** Как пройдена локация: Хранителя пощадили или развеяли. */
-export type Choice = 'spare' | 'erase';
+/**
+ * Как пройдена локация: Хранителя пощадили или развеяли.
+ * 'calm' — спокойная локация без Хранителя (Опушка): на ветку сюжета не влияет.
+ */
+export type Choice = 'spare' | 'erase' | 'calm';
 export type GuideGone = null | 'farewell' | 'bad';
 export type GuideEvent = 'hello' | 'after1' | 'after2' | 'farewell' | 'leave_bad';
 
@@ -26,6 +29,12 @@ export interface SaveData {
   emptiness: number; // «Пустота» — развеянные Блёклые
   erasedKeepers: number;
   guide: GuideState;
+  /** Вещи в рюкзаке (id из data/items.ts). */
+  items: string[];
+  /** Разовые события на локациях: 'opushka_feather', 'opushka_training'… */
+  flags: string[];
+  /** Прибавка к урону Ники в процентах: +1–2% за каждого развеянного врага. */
+  power: number;
 }
 
 /** Данные между прохождениями. */
@@ -33,9 +42,13 @@ export interface MetaData {
   version: 1;
   runsCompleted: number;
   endingsSeen: ('good' | 'bad')[];
+  /** Сколько новых игр подряд начато без гида (после 5 он возвращается). */
+  gamesWithoutGuide?: number;
 }
 
 export const GUIDE_STAYS_FOR = 3; // гид сопровождает локации 1–3
+/** Через сколько новых игр без гида Тимофей появляется снова. */
+export const GUIDE_RETURNS_AFTER = 5;
 
 export function newMeta(): MetaData {
   return { version: 1, runsCompleted: 0, endingsSeen: [] };
@@ -45,6 +58,19 @@ export function isFirstRun(meta: MetaData): boolean {
   return meta.runsCompleted === 0;
 }
 
+/**
+ * Будет ли гид в новой игре. Всегда — пока игра ни разу не пройдена;
+ * потом — снова после каждых пяти новых игр без него. Меняет счётчик в meta.
+ */
+export function rollGuide(meta: MetaData): boolean {
+  if (isFirstRun(meta)) return true;
+  const without = meta.gamesWithoutGuide ?? 0;
+  if (without >= GUIDE_RETURNS_AFTER) { meta.gamesWithoutGuide = 0; return true; }
+  meta.gamesWithoutGuide = without + 1;
+  return false;
+}
+
+/** Новая игра. Меняет meta (счётчик игр без гида) — её нужно сохранить. */
 export function newGame(heroId: string, meta: MetaData): SaveData {
   return {
     version: 1,
@@ -55,9 +81,29 @@ export function newGame(heroId: string, meta: MetaData): SaveData {
     memory: 0,
     emptiness: 0,
     erasedKeepers: 0,
-    // Гид появляется только при первом прохождении игры.
-    guide: { present: isFirstRun(meta), gone: null, seen: [] },
+    guide: { present: rollGuide(meta), gone: null, seen: [] },
+    items: [...START_ITEMS],
+    flags: [],
+    power: 0,
   };
+}
+
+export const START_ITEMS = ['pie', 'berries', 'berries'];
+
+/** Старые сохранения (до Опушки) — дописываем недостающие поля. */
+export function migrateSave(s: SaveData): SaveData {
+  if (!Array.isArray(s.items)) s.items = [...START_ITEMS];
+  if (!Array.isArray(s.flags)) s.flags = [];
+  if (typeof s.power !== 'number') s.power = 0;
+  return s;
+}
+
+export function hasFlag(s: SaveData, f: string): boolean {
+  return s.flags.includes(f);
+}
+
+export function setFlag(s: SaveData, f: string): void {
+  if (!s.flags.includes(f)) s.flags.push(f);
 }
 
 export function completedCount(s: SaveData): number {
@@ -77,8 +123,21 @@ export function completeLocation(s: SaveData, id: number, choice: Choice): void 
   if (s.completed[id]) return;
   s.completed[id] = choice;
   if (choice === 'spare') s.memory += 1;
-  else { s.emptiness += 1; s.erasedKeepers += 1; }
+  else if (choice === 'erase') { s.emptiness += 1; s.erasedKeepers += 1; }
   s.unlocked = Math.min(LAST_LOCATION, Math.max(s.unlocked, id + 1));
+}
+
+/** Встреча с Блёклым: успокоили (+Память) или развеяли (+Пустота). Карту не открывает. */
+export function completeEncounter(s: SaveData, choice: 'spare' | 'erase'): void {
+  if (choice === 'spare') s.memory += 1;
+  else s.emptiness += 1;
+}
+
+/** Развеян враг — Ника становится сильнее на 1–2%. Возвращает прибавку. */
+export function growPower(s: SaveData, rnd: () => number = Math.random): number {
+  const add = rnd() < 0.5 ? 1 : 2;
+  s.power += add;
+  return add;
 }
 
 export function isGameFinished(s: SaveData): boolean {

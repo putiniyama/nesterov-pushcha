@@ -3,7 +3,8 @@ import { W, H, ZOOM, FONT_FAMILY, FONT_SCALE } from '../config';
 import { P, hex } from '../art/palette';
 import { unlockAudio } from '../ui/sfx';
 
-export type Action = 'confirm' | 'cancel' | 'up' | 'down' | 'left' | 'right' | 'other';
+/** slow — C / CTRL: замедлить Искру в бою (зажать). */
+export type Action = 'confirm' | 'cancel' | 'up' | 'down' | 'left' | 'right' | 'slow' | 'other';
 
 const KEYMAP: Record<string, Action> = {
   Space: 'confirm', Enter: 'confirm', NumpadEnter: 'confirm', KeyZ: 'confirm',
@@ -12,6 +13,7 @@ const KEYMAP: Record<string, Action> = {
   ArrowDown: 'down', KeyS: 'down',
   ArrowLeft: 'left', KeyA: 'left',
   ArrowRight: 'right', KeyD: 'right',
+  KeyC: 'slow', ControlLeft: 'slow', ControlRight: 'slow',
 };
 
 /** Клавиши, которым нельзя давать прокручивать страницу. Гасит их сам Phaser. */
@@ -91,14 +93,33 @@ export abstract class BaseScene extends Phaser.Scene {
     cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.start(key, data));
   }
 
+  /**
+   * Закрепить объект на экране (для локаций с прокруткой).
+   * x, y — координаты на экране 320×180. Камера масштабирует вокруг центра холста,
+   * поэтому объекту без прокрутки нужен постоянный сдвиг (ZOOM-1)/2 экрана.
+   */
+  pinToScreen<T extends Phaser.GameObjects.GameObject & { x: number; y: number; setScrollFactor(x: number): unknown }>(obj: T): T {
+    obj.setScrollFactor(0);
+    // интерфейс всегда поверх мира (в мире глубина = координата y)
+    const d = obj as unknown as { depth?: number; setDepth?: (n: number) => unknown };
+    d.setDepth?.((d.depth ?? 0) + 1000);
+    obj.x += PIN_DX;
+    obj.y += PIN_DY;
+    return obj;
+  }
+
   /** Мигающая подсказка. */
   protected blink(obj: Phaser.GameObjects.GameObject & { alpha: number }, ms = 500): Phaser.Tweens.Tween {
     return this.tweens.add({ targets: obj, alpha: 0.15, duration: ms, yoyo: true, repeat: -1, ease: 'Stepped' });
   }
 }
 
-export function drawPanel(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, fillColor: string, border: string, alpha = 0.92): void {
-  g.clear();
+export const PIN_DX = (W * (ZOOM - 1)) / 2;
+export const PIN_DY = (H * (ZOOM - 1)) / 2;
+
+/** clear=false — дорисовать рамку к уже нарисованному (несколько рамок в одной графике). */
+export function drawPanel(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, fillColor: string, border: string, alpha = 0.92, clear = true): void {
+  if (clear) g.clear();
   g.fillStyle(hex(fillColor), alpha);
   g.fillRect(x + 1, y + 1, w - 2, h - 2);
   g.fillStyle(hex(border), 1);

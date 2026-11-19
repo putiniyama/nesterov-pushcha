@@ -32,7 +32,7 @@ export class LocationIntroScene extends BaseScene {
     this.tweens.add({ targets: t, alpha: 1, y: 62, delay: 300, duration: 700, ease: 'Quad.easeOut' });
     this.tweens.add({ targets: v, alpha: 1, delay: 1000, duration: 700 });
     Sfx.magic();
-    const next = () => this.go('LocationStub', { id: this.loc.id }, 500);
+    const next = () => this.go(this.loc.scene ?? 'LocationStub', { id: this.loc.id }, 500);
     this.time.delayedCall(3200, next);
     this.onKey((a, e) => { if (a === 'confirm' && !e.repeat) next(); });
   }

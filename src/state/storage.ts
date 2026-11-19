@@ -1,4 +1,4 @@
-import { MetaData, SaveData, newMeta } from './GameState';
+import { MetaData, SaveData, newMeta, migrateSave } from './GameState';
 
 const SAVE_KEY = 'nesterov-pushcha/save-v1';
 const META_KEY = 'nesterov-pushcha/meta-v1';
@@ -20,10 +20,26 @@ function write(key: string, value: unknown): void {
   }
 }
 
+/** Ручные сохранения: три слота, отдельно от автосохранения («Продолжить»). */
+export const SLOT_COUNT = 3;
+const slotKey = (n: number) => `nesterov-pushcha/slot-${n}`;
+
+export interface SlotData { savedAt: number; data: SaveData }
+
+export const Slots = {
+  load: (n: number): SlotData | null => {
+    const s = read<SlotData>(slotKey(n));
+    return s && s.data && s.data.version === 1 ? { savedAt: s.savedAt, data: migrateSave(s.data) } : null;
+  },
+  save: (n: number, data: SaveData) => write(slotKey(n), { savedAt: Date.now(), data: JSON.parse(JSON.stringify(data)) }),
+  any: (): boolean => Array.from({ length: SLOT_COUNT }, (_, i) => Slots.load(i + 1)).some(Boolean),
+  clearAll: () => { for (let i = 1; i <= SLOT_COUNT; i++) try { localStorage.removeItem(slotKey(i)); } catch { /* */ } },
+};
+
 export const Storage = {
   loadSave: (): SaveData | null => {
     const s = read<SaveData>(SAVE_KEY);
-    return s && s.version === 1 ? s : null;
+    return s && s.version === 1 ? migrateSave(s) : null;
   },
   save: (s: SaveData) => write(SAVE_KEY, s),
   clearSave: () => { try { localStorage.removeItem(SAVE_KEY); } catch { /* */ } },

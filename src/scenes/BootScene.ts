@@ -4,6 +4,10 @@ import { DIRS, WALK_FRAMES, HERO_W, HERO_H, nikaFrame, storkFrame, STORK_W, STOR
 import { drawTitleBg, drawIntroSlide, INTRO_SLIDES, drawFogStrip } from '../art/scenes';
 import { drawMapColor } from '../art/map';
 import { P } from '../art/palette';
+import { nikaPose, NIKA_POSES, NIKA_BW, NIKA_BH, storkPose, STORK_POSES, STORK_BW, STORK_BH, scarecrow, SCARE_W, SCARE_H, sparkGrid, strawBullet, seedBullet, hatBullet, sparkle, exclaim, itemIcon, hayPile } from '../art/battle';
+import { drawOpushka, treeGrid, pineGrid, bushGrid, stumpGrid, rockGrid, logGrid, signGrid, signpostGrid, pumpkinGrid, butterflyGrid } from '../art/opushka';
+import { vane, draft, pigeon, FACES, VANE_W, VANE_H, DRAFT_W, DRAFT_H, PIGEON_W, PIGEON_H, rustBullet, arrowBullet, dustBullet, featherBullet, puffBullet, flakeBullet, crumbBullet, beakBullet, birdBullet, redRim } from '../art/enemies';
+import { drawTower, drawStepsCanvas, GAPS, nestGrid, branchGrid, oilGrid, toolboxGrid, benchGrid, lampGrid } from '../art/tower';
 import { Session, Storage } from '../state/storage';
 
 /** Все текстуры рисуются кодом — внешних картинок прототипу не нужно. */
@@ -30,6 +34,43 @@ export class BootScene extends Phaser.Scene {
     this.textures.addCanvas('fog_dark', drawFogStrip(320, 36, P.fog, 2));
     this.textures.addCanvas('map_color', drawMapColor());
 
+    // бой
+    this.sheet('nikab', NIKA_POSES.map((n) => ({ name: n, grid: nikaPose(n) })), NIKA_BW, NIKA_BH);
+    this.sheet('storkb', STORK_POSES.map((n) => ({ name: n, grid: storkPose(n) })), STORK_BW, STORK_BH);
+    this.sheet('scarecrow', (['idle', 'happy', 'hurt'] as const).map((n) => ({ name: n, grid: scarecrow(n) })), SCARE_W, SCARE_H);
+    this.single('spark', sparkGrid());
+    this.single('b_straw', strawBullet());
+    this.single('b_seed', seedBullet());
+    this.single('b_hat', hatBullet());
+    this.single('fx_sparkle', sparkle());
+    this.single('exclaim', exclaim());
+    this.single('item_pie', itemIcon('pie'));
+    this.single('item_berries', itemIcon('berries'));
+    this.single('item_feather', itemIcon('feather'));
+
+    // враги и снаряды водонапорной башни
+    this.sheet('vane', FACES.map((n) => ({ name: n, grid: vane(n) })), VANE_W, VANE_H);
+    this.sheet('draft', FACES.map((n) => ({ name: n, grid: draft(n) })), DRAFT_W, DRAFT_H);
+    this.sheet('pigeon', FACES.map((n) => ({ name: n, grid: pigeon(n) })), PIGEON_W, PIGEON_H);
+    // Блёклые с красным контуром — когда идут на Нику
+    this.sheet('draft_red', FACES.map((n) => ({ name: n, grid: redRim(draft(n)) })), DRAFT_W + 2, DRAFT_H + 2);
+    this.sheet('pigeon_red', FACES.map((n) => ({ name: n, grid: redRim(pigeon(n)) })), PIGEON_W + 2, PIGEON_H + 2);
+    this.single('hay_pile', hayPile());
+    const bullets: [string, () => PixelGrid][] = [['b_rust', rustBullet], ['b_arrow', arrowBullet], ['b_dust', dustBullet], ['b_feather', featherBullet], ['b_puff', puffBullet], ['b_flake', flakeBullet], ['b_crumb', crumbBullet], ['b_beak', beakBullet], ['b_bird', birdBullet]];
+    for (const [k, fn] of bullets) this.single(k, fn());
+
+    // Опушка
+    this.textures.addCanvas('op_ground', drawOpushka());
+    const op: [string, () => PixelGrid][] = [['op_tree', treeGrid], ['op_pine', pineGrid], ['op_bush', bushGrid], ['op_stump', stumpGrid], ['op_rock', rockGrid], ['op_log', logGrid], ['op_sign', signGrid], ['op_signpost', signpostGrid], ['op_pumpkin', pumpkinGrid]];
+    for (const [k, f] of op) this.single(k, f());
+    // Водонапорная башня
+    this.textures.addCanvas('tw_ground', drawTower());
+    for (const [k, r] of Object.entries(GAPS)) this.textures.addCanvas(`tw_${k}`, drawStepsCanvas(r[2], r[3]));
+    const tw: [string, () => PixelGrid][] = [['tw_bench', benchGrid], ['tw_toolbox', toolboxGrid], ['tw_lamp', lampGrid], ['tw_branch', branchGrid], ['tw_oil', oilGrid], ['tw_nest', () => nestGrid('color')], ['tw_nest_sketch', () => nestGrid('sketch')], ['tw_nest_broken', () => nestGrid('broken')]];
+    for (const [k, fn] of tw) this.single(k, fn());
+
+    this.sheet('butterfly', ([0, 1] as const).map((f) => ({ name: 'bf' + f, grid: butterflyGrid(f) })), 5, 4);
+
     // анимации
     for (const d of DIRS)
       this.anims.create({
@@ -39,6 +80,13 @@ export class BootScene extends Phaser.Scene {
         repeat: -1,
       });
     this.anims.create({ key: 'stork-idle', frames: [{ key: 'stork', frame: 'idle' }, { key: 'stork', frame: 'idle2' }], frameRate: 2, repeat: -1 });
+    const two = (key: string, tex: string, a: string, b: string, rate: number) =>
+      this.anims.create({ key, frames: [{ key: tex, frame: a }, { key: tex, frame: b }], frameRate: rate, repeat: -1 });
+    two('nikab-idle', 'nikab', 'idle0', 'idle1', 2);
+    two('nikab-act', 'nikab', 'act1', 'act2', 5);
+    two('storkb-idle', 'storkb', 'idle0', 'idle1', 2);
+    two('storkb-act', 'storkb', 'act1', 'act2', 7);
+    two('butterfly', 'butterfly', 'bf0', 'bf1', 8);
     this.anims.create({ key: 'stork-fly', frames: [{ key: 'stork', frame: 'fly1' }, { key: 'stork', frame: 'fly2' }], frameRate: 7, repeat: -1 });
 
     Session.meta = Storage.loadMeta();

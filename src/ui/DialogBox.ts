@@ -7,7 +7,7 @@ import { Typewriter } from './Typewriter';
 
 export interface Speaker {
   name: string;
-  portrait: string; // ключ текстуры 32×32
+  portrait?: string; // ключ текстуры 32×32; без портрета — табличка, надпись
   pitch?: number;
 }
 
@@ -17,14 +17,15 @@ export class DialogBox {
   private objs: Phaser.GameObjects.GameObject[] = [];
   private body!: Phaser.GameObjects.Text;
   private nameText!: Phaser.GameObjects.Text;
-  private portrait!: Phaser.GameObjects.Image;
+  private portrait?: Phaser.GameObjects.Image;
   private arrow!: Phaser.GameObjects.Graphics;
   private tw!: Typewriter;
   private lines: string[] = [];
   private idx = 0;
   private onDone?: () => void;
 
-  constructor(private scene: BaseScene, private y = 124) {}
+  /** fixed — окно закреплено на экране (локации с прокруткой камеры). */
+  constructor(private scene: BaseScene, private y = 124, private fixed = false) {}
 
   show(speaker: Speaker, lines: string[], onDone?: () => void): void {
     this.destroyObjs();
@@ -32,28 +33,35 @@ export class DialogBox {
     const y = this.y, h = 52;
     const g = s.add.graphics().setDepth(100);
     drawPanel(g, 4, y, W - 8, h, P.ink, P.paper, 0.95);
-    g.fillStyle(hex(P.ink3), 1).fillRect(9, y + 9, 34, 34);
-    this.portrait = s.add.image(10, y + 10, speaker.portrait).setOrigin(0, 0).setDepth(101);
-    this.nameText = s.text(50, y + 5, speaker.name, { size: 7, color: P.gold }).setDepth(101);
-    this.body = s.text(50, y + 16, '', { size: 8, wrap: W - 66, lineSpacing: 1 }).setDepth(101);
+    const tx = speaker.portrait ? 50 : 12;
+    this.portrait = undefined;
+    if (speaker.portrait) {
+      g.fillStyle(hex(P.ink3), 1).fillRect(9, y + 9, 34, 34);
+      this.portrait = s.add.image(10, y + 10, speaker.portrait).setOrigin(0, 0).setDepth(101);
+    }
+    this.nameText = s.text(tx, y + 5, speaker.name, { size: 7, color: P.gold }).setDepth(101);
+    this.body = s.text(tx, y + (speaker.name ? 16 : 8), '', { size: 8, wrap: W - tx - 16, lineSpacing: 1 }).setDepth(101);
     this.arrow = s.add.graphics().setDepth(101);
     this.arrow.fillStyle(hex(P.gold), 1);
     this.arrow.fillRect(W - 16, y + h - 9, 5, 1).fillRect(W - 15, y + h - 8, 3, 1).fillRect(W - 14, y + h - 7, 1, 1);
     this.arrow.setVisible(false);
-    this.objs = [g, this.portrait, this.nameText, this.body, this.arrow];
+    this.objs = [g, this.nameText, this.body, this.arrow];
+    if (this.portrait) this.objs.push(this.portrait);
+    if (this.fixed) for (const o of this.objs) s.pinToScreen(o as Phaser.GameObjects.Image);
     this.tw = new Typewriter(s, this.body, speaker.pitch ?? 1);
     this.lines = lines;
     this.idx = 0;
     this.onDone = onDone;
     this.active = true;
     // окно «выезжает» снизу
-    for (const o of [g, this.portrait, this.nameText, this.body]) {
+    for (const o of this.objs) {
+      if (o === this.arrow) continue;
       const go = o as unknown as { y: number };
       const target = go.y;
       go.y = target + 8;
       s.tweens.add({ targets: o, y: target, duration: 140, ease: 'Quad.easeOut' });
     }
-    s.tweens.add({ targets: this.arrow, y: 1, duration: 300, yoyo: true, repeat: -1, ease: 'Stepped' });
+    s.tweens.add({ targets: this.arrow, y: this.arrow.y + 1, duration: 300, yoyo: true, repeat: -1, ease: 'Stepped' });
     this.typeLine();
   }
 
