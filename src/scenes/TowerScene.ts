@@ -586,6 +586,7 @@ export class TowerScene extends BaseScene {
     delete this.foes[id];
     if (spr) {
       this.tweens.killTweensOf(spr);
+      spr.setPosition(this.nika.x + 18, this.nika.y).setDepth(this.nika.y);
       if (result === 'spare') {
         spr.setFrame('happy');
         Sfx.magic();

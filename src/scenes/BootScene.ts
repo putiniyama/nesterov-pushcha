@@ -8,6 +8,15 @@ import { nikaPose, NIKA_POSES, NIKA_BW, NIKA_BH, storkPose, STORK_POSES, STORK_B
 import { drawOpushka, treeGrid, pineGrid, bushGrid, stumpGrid, rockGrid, logGrid, signGrid, signpostGrid, pumpkinGrid, butterflyGrid } from '../art/opushka';
 import { vane, draft, pigeon, FACES, VANE_W, VANE_H, DRAFT_W, DRAFT_H, PIGEON_W, PIGEON_H, rustBullet, arrowBullet, dustBullet, featherBullet, puffBullet, flakeBullet, crumbBullet, beakBullet, birdBullet, redRim } from '../art/enemies';
 import { drawTower, drawStepsCanvas, GAPS, nestGrid, branchGrid, oilGrid, toolboxGrid, benchGrid, lampGrid } from '../art/tower';
+import {
+  drawPolyana, fenceCanvas, PADDOCK, horseGrid, COATS, SKETCH, stallionGrid, STALLION_W, STALLION_H, STALLION_GOLD,
+  gadflyGrid, GADFLY_W, GADFLY_H, saddleGrid, SADDLE_W, SADDLE_H, traceGrid, appleTreeGrid, appleGrid, troughGrid, railGrid, hayGrid,
+  blotBullet, dropBullet, stirrupBullet, reinBullet, hoofBullet, leapBullet, herdBullet, fenceBullet, coltGrid,
+} from '../art/polyana';
+import {
+  drawPonds, gazeboGrid, mailboxGrid, blossomGrid, mapleGrid, frostBenchGrid, scrapGrid, typoGrid, TYPO_W, TYPO_H, hushGrid, HUSH_W, HUSH_H,
+  letterGrid, LETTER_W, LETTER_H, inkBullet, paperBullet, envelopeBullet, strikeBullet, stampBullet,
+} from '../art/ponds';
 import { Session, Storage } from '../state/storage';
 
 /** Все текстуры рисуются кодом — внешних картинок прототипу не нужно. */
@@ -47,6 +56,8 @@ export class BootScene extends Phaser.Scene {
     this.single('item_pie', itemIcon('pie'));
     this.single('item_berries', itemIcon('berries'));
     this.single('item_feather', itemIcon('feather'));
+    this.single('item_horseshoe', itemIcon('horseshoe'));
+    this.single('item_stamp', itemIcon('stamp'));
 
     // враги и снаряды водонапорной башни
     this.sheet('vane', FACES.map((n) => ({ name: n, grid: vane(n) })), VANE_W, VANE_H);
@@ -68,6 +79,35 @@ export class BootScene extends Phaser.Scene {
     for (const [k, r] of Object.entries(GAPS)) this.textures.addCanvas(`tw_${k}`, drawStepsCanvas(r[2], r[3]));
     const tw: [string, () => PixelGrid][] = [['tw_bench', benchGrid], ['tw_toolbox', toolboxGrid], ['tw_lamp', lampGrid], ['tw_branch', branchGrid], ['tw_oil', oilGrid], ['tw_nest', () => nestGrid('color')], ['tw_nest_sketch', () => nestGrid('sketch')], ['tw_nest_broken', () => nestGrid('broken')]];
     for (const [k, fn] of tw) this.single(k, fn());
+
+    // Ясная Поляна
+    this.textures.addCanvas('py_ground', drawPolyana());
+    this.textures.addCanvas('py_fence', fenceCanvas(PADDOCK.w));
+    this.single('py_horse_sketch', horseGrid(SKETCH));
+    COATS.forEach((c, i) => this.single(`py_horse${i}`, horseGrid(c)));
+    for (let i = 0; i < 4; i++) this.single(`py_trace${i}`, traceGrid(i));
+    const py: [string, () => PixelGrid][] = [['py_appletree', appleTreeGrid], ['py_apple', appleGrid], ['py_trough', troughGrid], ['py_rail', railGrid], ['py_hay', hayGrid]];
+    for (const [k, fn] of py) this.single(k, fn());
+    this.sheet('stallion', FACES.map((n) => ({ name: n, grid: stallionGrid(n) })), STALLION_W, STALLION_H);
+    this.sheet('stallion_gold', FACES.map((n) => ({ name: n, grid: stallionGrid(n, STALLION_GOLD) })), STALLION_W, STALLION_H);
+    this.sheet('gadfly', FACES.map((n) => ({ name: n, grid: gadflyGrid(n) })), GADFLY_W, GADFLY_H);
+    this.sheet('saddle', FACES.map((n) => ({ name: n, grid: saddleGrid(n) })), SADDLE_W, SADDLE_H);
+    this.sheet('gadfly_red', FACES.map((n) => ({ name: n, grid: redRim(gadflyGrid(n)) })), GADFLY_W + 2, GADFLY_H + 2);
+    this.sheet('saddle_red', FACES.map((n) => ({ name: n, grid: redRim(saddleGrid(n)) })), SADDLE_W + 2, SADDLE_H + 2);
+    const pyb: [string, () => PixelGrid][] = [['b_blot', blotBullet], ['b_drop', dropBullet], ['b_stirrup', stirrupBullet], ['b_rein', reinBullet], ['b_hoof', hoofBullet], ['b_leap', leapBullet], ['b_herd', herdBullet], ['b_fence', fenceBullet], ['b_colt', coltGrid]];
+    for (const [k, fn] of pyb) this.single(k, fn());
+
+    // Чистые Пруды
+    this.textures.addCanvas('pd_ground', drawPonds());
+    const pd: [string, () => PixelGrid][] = [['pd_gazebo', gazeboGrid], ['pd_mailbox', mailboxGrid], ['pd_blossom', blossomGrid], ['pd_maple', mapleGrid], ['pd_bench', frostBenchGrid], ['pd_scrap', scrapGrid]];
+    for (const [k, fn] of pd) this.single(k, fn());
+    this.sheet('typo', FACES.map((n) => ({ name: n, grid: typoGrid(n) })), TYPO_W, TYPO_H);
+    this.sheet('hush', FACES.map((n) => ({ name: n, grid: hushGrid(n) })), HUSH_W, HUSH_H);
+    this.sheet('letter', FACES.map((n) => ({ name: n, grid: letterGrid(n) })), LETTER_W, LETTER_H);
+    this.sheet('typo_red', FACES.map((n) => ({ name: n, grid: redRim(typoGrid(n)) })), TYPO_W + 2, TYPO_H + 2);
+    this.sheet('hush_red', FACES.map((n) => ({ name: n, grid: redRim(hushGrid(n)) })), HUSH_W + 2, HUSH_H + 2);
+    const pdb: [string, () => PixelGrid][] = [['b_ink', inkBullet], ['b_paper', paperBullet], ['b_envelope', envelopeBullet], ['b_strike', () => strikeBullet(false)], ['b_strikev', () => strikeBullet(true)], ['b_stamp', stampBullet]];
+    for (const [k, fn] of pdb) this.single(k, fn());
 
     this.sheet('butterfly', ([0, 1] as const).map((f) => ({ name: 'bf' + f, grid: butterflyGrid(f) })), 5, 4);
 

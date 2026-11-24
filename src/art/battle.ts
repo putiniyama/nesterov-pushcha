@@ -368,9 +368,16 @@ export function exclaim(): PixelGrid {
   return g.outline();
 }
 
-export function itemIcon(kind: 'pie' | 'berries' | 'feather'): PixelGrid {
+export function itemIcon(kind: 'pie' | 'berries' | 'feather' | 'horseshoe' | 'stamp'): PixelGrid {
   const g = new PixelGrid(9, 7);
-  if (kind === 'pie') {
+  if (kind === 'stamp') {
+    g.rect(1, 0, 7, 7, P.paper);
+    for (let i = 1; i < 8; i += 2) { g.set(i, 0, null); g.set(i, 6, null); }
+    g.rect(2, 2, 5, 3, P.water2).rect(2, 4, 5, 1, P.water).set(5, 2, P.white);
+  } else if (kind === 'horseshoe') {
+    g.rect(1, 0, 2, 6, P.metal).rect(6, 0, 2, 6, P.metal).rect(2, 5, 5, 2, P.metal);
+    g.set(1, 0, P.metalLight).set(6, 0, P.metalLight).set(1, 2, P.metalDark).set(7, 2, P.metalDark).set(4, 6, P.metalLight);
+  } else if (kind === 'pie') {
     g.rect(1, 2, 7, 4, P.coatShade);
     g.rect(2, 1, 5, 1, P.coatLight);
     g.rect(1, 2, 7, 1, P.coat);

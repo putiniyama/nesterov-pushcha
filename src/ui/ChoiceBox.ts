@@ -16,10 +16,11 @@ export class ChoiceBox {
 
   constructor(private scene: BaseScene, private fixed = false) {}
 
-  show(options: string[], onPick: (i: number) => void): void {
+  /** w — ширина окна (по умолчанию узкое, для «Да / Нет»). */
+  show(options: string[], onPick: (i: number) => void, w = 92): void {
     this.close();
     const s = this.scene;
-    const w = 92, h = 8 + options.length * 11;
+    const h = 8 + options.length * 11;
     const x = W - w - 6, y = 120 - h;
     const g = s.add.graphics().setDepth(110);
     drawPanel(g, x, y, w, h, P.ink, P.gold, 0.96);
