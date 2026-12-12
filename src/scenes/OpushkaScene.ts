@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { BaseScene, Action, PIN_DX, PIN_DY } from './BaseScene';
+import { BaseScene, Action } from './BaseScene';
 import { W, H } from '../config';
 import { P, hex } from '../art/palette';
 import { OP, OP_W, OP_H, PROPS, walls } from '../art/opushka';
@@ -56,10 +56,10 @@ export class OpushkaScene extends BaseScene {
     this.solid = walls();
 
     // мир
-    this.add.image(0, 0, 'op_ground').setOrigin(0, 0).setDepth(0);
+    this.add.image(0, 0, 'op_ground').setOrigin(0, 0).setScale(0.5).setDepth(0);
     this.props = [];
     for (const p of PROPS) {
-      this.add.image(p.x, p.y, p.key).setOrigin(0.5, 1).setDepth(p.y);
+      this.sceneryProp(p.x, p.y, p.key);
       this.props.push({ key: p.key, x: p.x, y: p.y });
     }
     const sc = OP.scarecrow;
@@ -101,8 +101,12 @@ export class OpushkaScene extends BaseScene {
     });
     Music.play('meadow', 0.7);
 
-    if (back) this.time.delayedCall(450, () => this.afterBattle(this.result!));
+    if (back) {
+      this.busy = true;
+      this.time.delayedCall(450, () => this.afterBattle(this.result!));
+    }
     else if (this.s.guide.present && !hasFlag(this.s, 'opushka_hello')) {
+      this.busy = true;
       this.time.delayedCall(600, () => {
         this.busy = true;
         this.talk([[TIM, OPUSHKA.hello]], () => { setFlag(this.s, 'opushka_hello'); Storage.save(this.s); this.busy = false; });
@@ -192,7 +196,8 @@ export class OpushkaScene extends BaseScene {
     }
     if (!target) return;
     const d = Math.hypot(target.x - s.x, target.y - s.y);
-    if (d < 0.5) return;
+    if (d < 0.5) { s.play('stork-idle', true); return; }
+    s.play('stork-walk', true);
     const step = Math.min(d, SPEED * 1.05 * dt);
     const vx = ((target.x - s.x) / d) * step;
     s.x += vx;
@@ -264,7 +269,7 @@ export class OpushkaScene extends BaseScene {
       this.choice.show([OPUSHKA.offerYes, OPUSHKA.offerNo], (i) => {
         if (i === 0) this.encounter();
         else this.talk([[TIM, OPUSHKA.declined]], () => { this.busy = false; });
-      });
+      }, 133, 'Начать тренировку?');
     });
   }
 
@@ -279,36 +284,10 @@ export class OpushkaScene extends BaseScene {
     if (this.stork) this.popExclaim(this.stork);
     for (const o of [this.nika, this.stork]) if (o) this.tweens.add({ targets: o, y: o.y - 3, duration: 90, yoyo: true });
     this.time.delayedCall(650, () => {
-      this.leaving = true;
       Sfx.whoosh();
       this.cameras.main.flash(140, 255, 255, 255);
-      const g = this.add.graphics().setDepth(300).setScrollFactor(0);
-      g.setPosition(PIN_DX, PIN_DY);
-      const bars = 12, bh = Math.ceil(H / bars);
-      this.tweens.addCounter({
-        from: 0, to: 1, duration: 420, delay: 120, ease: 'Quad.easeIn',
-        onUpdate: (tw) => {
-          const t = tw.getValue() ?? 0;
-          g.clear();
-          g.fillStyle(0x000000, 1);
-          for (let i = 0; i < bars; i++) {
-            const w = Math.ceil(W * Math.min(1, t * 1.3 - (i % 3) * 0.1));
-            if (w <= 0) continue;
-            if (i % 2) g.fillRect(W - w, i * bh, w, bh);
-            else g.fillRect(0, i * bh, w, bh);
-          }
-          // карандашная кромка
-          g.fillStyle(hex(P.paper), 1);
-          for (let i = 0; i < bars; i++) {
-            const w = Math.ceil(W * Math.min(1, t * 1.3 - (i % 3) * 0.1));
-            if (w > 0 && w < W) g.fillRect(i % 2 ? W - w : w - 1, i * bh, 1, bh);
-          }
-        },
-        onComplete: () => {
-          const data: BattleData = { enemy: 'scarecrow', training: true, returnTo: 'Opushka' };
-          this.scene.start('Battle', data);
-        },
-      });
+      const data: BattleData = { enemy: 'scarecrow', training: true, returnTo: 'Opushka' };
+      this.go('Battle', data, 360);
     });
   }
 

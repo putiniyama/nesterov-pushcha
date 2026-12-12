@@ -89,6 +89,18 @@ test('башня: развеян один Блёклый из трёх встр�
   assert.equal(isBadRoute(s), true);
 });
 
+test('исход боя с Флюгером определяет уход после двух развеянных Блёклых', () => {
+  for (const result of ['spare', 'erase'] as const) {
+    const s = newGame('nika', newMeta());
+    completeLocation(s, 0, 'calm');
+    completeEncounter(s, 'erase');
+    completeEncounter(s, 'erase');
+    completeLocation(s, 1, result);
+    playEvents(s);
+    assert.equal(s.guide.present, result === 'spare');
+  }
+});
+
 test('Тимофей возвращается после пяти новых игр без него', () => {
   const meta = newMeta();
   meta.runsCompleted = 1;

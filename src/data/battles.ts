@@ -2,6 +2,7 @@
 
 export type MemberId = 'nika' | 'stork';
 export type AttackId =
+  | 'rollingNut' | 'hornWave' | 'sleepers' | 'wheelSparks'
   | 'straw' | 'seeds' | 'hat' // пугало
   | 'puffs' | 'flakes' | 'breath' // сквозняк
   | 'crumbs' | 'peck' | 'flock' // голубь
@@ -15,6 +16,7 @@ export type AttackId =
   | 'envelopes' | 'strike' | 'stamps'; // неотправленное письмо
 
 export interface ActInfo {
+  rhythm?: boolean;
   name: string;
   /** Кто может это сделать. */
   who: MemberId;
@@ -68,6 +70,8 @@ export interface EnemyInfo {
   readyFlavor: string;
   /** Текстура врага (кадры idle / happy / hurt). По умолчанию — пугало. */
   sprite?: string;
+  /** Положение рта в долях кадра, от левого верхнего угла. */
+  voice?: [number, number];
   /** Имя в винительном падеже: «отпускает голубя». По умолчанию — имя строчными. */
   acc?: string;
   /** Первая строка боя. */
@@ -83,7 +87,7 @@ export interface EnemyInfo {
   /** Что остаётся на месте развеянного врага (текстура). */
   remains?: string;
   /** Земля под ногами: поляна, настил на крыше или садовая дорожка. */
-  ground?: 'meadow' | 'roof' | 'garden';
+  ground?: 'meadow' | 'roof' | 'garden' | 'bridge';
   /**
    * Сложность (номер локации): снаряды быстрее на 10% и чаще на 7% за каждую ступень.
    * Опушка — 0, Башня — 1, Поляна — 2, Пруды — 3...
@@ -92,8 +96,47 @@ export interface EnemyInfo {
 }
 
 export const ENEMIES: Record<string, EnemyInfo> = {
+  nut: {
+    id: 'nut', name: 'Сбежавшая гайка', acc: 'гайку', sprite: 'nut', voice: [.5, .67],
+    hp: 55, atk: 8, def: 2, tier: 3, ground: 'bridge', debris: 'b_rust',
+    intro: 'Из-под шпалы выкатывается гайка. Кружит на месте: резьба потерялась!',
+    check: 'На одном боку гайки блестит свежая царапина.',
+    acts: [
+      { name: 'Подставить ладонь', who: 'nika', mercy: 50, repeatMercy: 15, lines: ['Ника ловит гайку в рукавицу. Та впервые перестаёт дрожать.'] },
+      { name: 'Найти резьбу', who: 'nika', mercy: 50, repeatMercy: 15, lines: ['На старом болте как раз шесть свободных витков.'], happy: true },
+    ],
+    flavor: ['Гайка описывает маленькие круги.'], chatter: ['Дзынь!', 'Куда качусь?'], attacks: ['rollingNut'],
+    readyFlavor: 'Гайка нашла свой болт.', eraseText: 'Гайка рассыпалась железными опилками.',
+  },
+  horn: {
+    id: 'horn', name: 'Эхо гудка', acc: 'эхо', sprite: 'horn', voice: [.73, .59],
+    hp: 60, atk: 8, def: 1, tier: 3, ground: 'bridge', debris: 'b_puff',
+    intro: 'С другого берега вернулся гудок. Теперь он ищет, кто его позвал.',
+    check: 'Эхо слушает промежутки между звуками.',
+    acts: [
+      { name: 'Ответить тихо', who: 'nika', mercy: 55, repeatMercy: 15, lines: ['Ника гудит в кулак. Над рекой звучат уже два голоса.'] },
+      { name: 'Выдержать паузу', who: 'nika', mercy: 45, repeatMercy: 15, lines: ['В тишине эхо слышит плеск воды и находит дорогу домой.'], happy: true },
+    ],
+    flavor: ['Вода повторяет звук мелкой рябью.'], chatter: ['У-у…', 'Ты-ы-ы?'], attacks: ['hornWave'],
+    readyFlavor: 'Эхо село у воды.', eraseText: 'Последний отзвук растаял под мостом.',
+  },
+  rail: {
+    id: 'rail', name: 'Клёпаный рельс', acc: 'Клёпаный рельс', sprite: 'rail', voice: [.48, .53],
+    hp: 96, atk: 9, def: 2, tier: 3, ground: 'bridge', debris: 'b_rust',
+    intro: '«С пути!» Клёпаный рельс всё ещё ждёт последний поезд.',
+    check: 'Внутри у Хранителя стучат три колеса. Четвёртого он ждёт.',
+    acts: [
+      { name: 'Послушать рельс', who: 'nika', mercy: 35, repeatMercy: 10, lines: ['Ника прикладывает ухо к металлу. Тук, тук, тук… пауза.'] },
+      { name: 'Простучать ритм', who: 'nika', mercy: 40, repeatMercy: 15, rhythm: true, lines: ['Под мостом отзывается четвёртое колесо.'] },
+      { name: 'Объявить поезд', who: 'nika', mercy: 35, repeatMercy: 10, lines: ['«Поезд на Краснолесье, первый путь!» Хранитель опускает сигнальный флажок.'], happy: true },
+    ],
+    flavor: ['От металла пахнет дождём.', 'Рельс смотрит на часы через реку.'],
+    chatter: ['Шесть сорок семь.', 'Слышишь колёса?'], attacks: ['sleepers', 'wheelSparks'],
+    readyFlavor: 'Клёпаный рельс открывает путь.', eraseText: 'Хранитель складывается в тихую груду железа.',
+  },
   scarecrow: {
     id: 'scarecrow',
+    voice: [.51, .35],
     name: 'Пугало',
     remains: 'hay_pile',
     eraseText: 'Пугало рассыпалось. Осталась кучка соломы, а сверху — шляпа. Развеяно.',
@@ -140,6 +183,7 @@ export const ENEMIES: Record<string, EnemyInfo> = {
 
   draft: {
     id: 'draft',
+    voice: [.46, .56],
     tier: 1,
     name: 'Сквозняк',
     acc: 'сквозняк',
@@ -179,6 +223,7 @@ export const ENEMIES: Record<string, EnemyInfo> = {
 
   pigeon: {
     id: 'pigeon',
+    voice: [.14, .34],
     tier: 1,
     name: 'Голубь-набросок',
     acc: 'голубя',
@@ -218,6 +263,7 @@ export const ENEMIES: Record<string, EnemyInfo> = {
 
   vane: {
     id: 'vane',
+    voice: [.22, .11],
     tier: 1,
     name: 'Ржавый флюгер',
     acc: 'ржавый флюгер',
@@ -274,6 +320,7 @@ export const ENEMIES: Record<string, EnemyInfo> = {
 
   gadfly: {
     id: 'gadfly',
+    voice: [.50, .74],
     tier: 2,
     name: 'Овод-клякса',
     acc: 'овода',
@@ -312,6 +359,7 @@ export const ENEMIES: Record<string, EnemyInfo> = {
 
   saddle: {
     id: 'saddle',
+    voice: [.33, .38],
     tier: 2,
     name: 'Пустое седло',
     acc: 'седло',
@@ -350,6 +398,7 @@ export const ENEMIES: Record<string, EnemyInfo> = {
 
   stallion: {
     id: 'stallion',
+    voice: [.10, .27],
     tier: 2,
     name: 'Серый жеребец',
     acc: 'жеребца',
@@ -406,6 +455,7 @@ export const ENEMIES: Record<string, EnemyInfo> = {
 
   typo: {
     id: 'typo',
+    voice: [.42, .62],
     tier: 3,
     name: 'Опечатка',
     acc: 'опечатку',
@@ -444,6 +494,7 @@ export const ENEMIES: Record<string, EnemyInfo> = {
 
   hush: {
     id: 'hush',
+    voice: [.17, .58],
     tier: 3,
     name: 'Тихая строка',
     acc: 'строку',
@@ -483,6 +534,7 @@ export const ENEMIES: Record<string, EnemyInfo> = {
 
   letter: {
     id: 'letter',
+    voice: [.50, .70],
     tier: 3,
     name: 'Неотправленное письмо',
     acc: 'письмо',

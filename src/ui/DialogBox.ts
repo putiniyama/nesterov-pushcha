@@ -28,6 +28,7 @@ export class DialogBox {
   constructor(private scene: BaseScene, private y = 124, private fixed = false) {}
 
   show(speaker: Speaker, lines: string[], onDone?: () => void): void {
+    this.tw?.destroy();
     this.destroyObjs();
     const s = this.scene;
     const y = this.y, h = 52;
@@ -37,7 +38,9 @@ export class DialogBox {
     this.portrait = undefined;
     if (speaker.portrait) {
       g.fillStyle(hex(P.ink3), 1).fillRect(9, y + 9, 34, 34);
-      this.portrait = s.add.image(10, y + 10, speaker.portrait).setOrigin(0, 0).setDepth(101);
+      const hd = s.textures.exists('party_portraits') && s.textures.get('party_portraits').has(speaker.portrait);
+      this.portrait = s.add.image(10, y + 10, hd ? 'party_portraits' : speaker.portrait, hd ? speaker.portrait : undefined)
+        .setDisplaySize(32, 32).setOrigin(0, 0).setDepth(101);
     }
     this.nameText = s.text(tx, y + 5, speaker.name, { size: 7, color: P.gold }).setDepth(101);
     this.body = s.text(tx, y + (speaker.name ? 16 : 8), '', { size: 8, wrap: W - tx - 16, lineSpacing: 1 }).setDepth(101);
@@ -46,7 +49,16 @@ export class DialogBox {
     this.arrow.fillRect(W - 16, y + h - 9, 5, 1).fillRect(W - 15, y + h - 8, 3, 1).fillRect(W - 14, y + h - 7, 1, 1);
     this.arrow.setVisible(false);
     this.objs = [g, this.nameText, this.body, this.arrow];
+    if (speaker.name) {
+      this.objs.push(s.text(W - 11, y + 6, 'Пробел / Enter  ›', {
+        size: 5, color: P.paperDark, origin: [1, 0],
+      }).setDepth(101));
+    }
     if (this.portrait) this.objs.push(this.portrait);
+    const advance = s.add.zone(4, y, W - 8, h).setOrigin(0).setDepth(102)
+      .setInteractive({ useHandCursor: true });
+    advance.on('pointerdown', () => this.handle('confirm'));
+    this.objs.push(advance);
     if (this.fixed) for (const o of this.objs) s.pinToScreen(o as Phaser.GameObjects.Image);
     this.tw = new Typewriter(s, this.body, speaker.pitch ?? 1);
     this.lines = lines;
@@ -91,7 +103,10 @@ export class DialogBox {
   }
 
   private destroyObjs(): void {
-    for (const o of this.objs) o.destroy();
+    for (const o of this.objs) {
+      this.scene.tweens.killTweensOf(o);
+      o.destroy();
+    }
     this.objs = [];
   }
 }

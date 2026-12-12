@@ -6,12 +6,51 @@
     <title>Нестеровская пуща</title>
     <style>
       html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-      #game { width: 100vw; height: 100vh; }
+      #game-shell, #game { width: 100%; height: 100%; background: #000; }
       canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+      .game-settings {
+        position: absolute;
+        z-index: 1;
+        top: max(8px, env(safe-area-inset-top));
+        right: max(8px, env(safe-area-inset-right));
+        color: #e2e8e7;
+        font: 14px/1.45 system-ui, sans-serif;
+        text-align: right;
+      }
+      .game-settings button {
+        padding: 6px 10px;
+        border: 1px solid #8396ac;
+        border-radius: 4px;
+        color: inherit;
+        background: #0c1425;
+        font: inherit;
+        cursor: pointer;
+      }
+      .game-settings button:hover, .game-settings button:focus-visible { border-color: #f2c14e; }
+      .game-settings button:disabled { opacity: 0.6; cursor: default; }
+      #settings-panel {
+        margin-top: 6px;
+        padding: 10px;
+        border: 1px solid #8396ac;
+        border-radius: 4px;
+        background: #0c1425;
+      }
+      .game-settings p { margin: 6px 0 0; }
+      #fullscreen-status { max-width: 240px; color: #f6cc79; }
     </style>
   </head>
   <body>
-    <div id="game"></div>
+    <div id="game-shell" tabindex="-1">
+      <div id="game"></div>
+      <div class="game-settings">
+        <button id="settings-toggle" type="button" aria-expanded="false" aria-controls="settings-panel">⚙ Настройки</button>
+        <div id="settings-panel" hidden>
+          <button id="fullscreen-toggle" type="button" aria-keyshortcuts="F Alt+Enter">Полноэкранный режим</button>
+          <p>F / Alt+Enter</p>
+        </div>
+        <p id="fullscreen-status" role="status" hidden></p>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

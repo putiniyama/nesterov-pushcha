@@ -244,6 +244,9 @@ export function scarecrow(face: ScareFace = 'idle'): PixelGrid {
   // рубаха
   g.rect(17, y(24), 18, 20, P.shirt);
   g.rect(33, y(24), 2, 20, P.shirtDark);
+  for (const row of [28, 32, 36, 40]) {
+    g.rect(18, y(row), 6, 1, P.shirtDark).rect(27, y(row), 5, 1, P.shirtDark);
+  }
   g.rect(25, y(26), 1, 16, P.shirtDark);
   g.set(24, y(29), P.paper).set(24, y(34), P.paper).set(24, y(39), P.paper);
   // заплатка

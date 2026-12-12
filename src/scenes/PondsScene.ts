@@ -71,10 +71,10 @@ export class PondsScene extends BaseScene {
     this.chaser = undefined;
 
     // мир
-    this.add.image(0, 0, 'pd_ground').setOrigin(0, 0).setDepth(0);
+    this.add.image(0, 0, 'pd_ground').setOrigin(0, 0).setScale(0.5).setDepth(0);
     this.solids = pdWalls();
     for (const p of PD_PROPS) {
-      const img = this.add.image(p.x, p.y, p.key).setOrigin(0.5, 1).setDepth(p.y);
+      const img = this.sceneryProp(p.x, p.y, p.key);
       if (p.key === 'pd_mailbox') this.mailbox = img;
       if (p.solid) this.solids.push([p.x - p.solid[0] / 2, p.y - p.solid[1], p.solid[0], p.solid[1]]);
     }
@@ -198,7 +198,7 @@ export class PondsScene extends BaseScene {
     } else this.standStill();
     this.nika.setDepth(this.nika.y);
     this.updateChaser(dt);
-    if (canMove) this.checkTriggers();
+    if (canMove && !this.busy && !this.chaser) this.checkTriggers();
   }
 
   private standStill(): void {

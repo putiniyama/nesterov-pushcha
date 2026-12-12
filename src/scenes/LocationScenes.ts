@@ -20,6 +20,13 @@ export class LocationIntroScene extends BaseScene {
 
   create(): void {
     this.setup('#000000');
+    const view = ['forest', 'roof', 'paddock'][this.loc.id];
+    if (view && this.textures.exists('battle_views')) {
+      const art = this.add.image(W / 2, H / 2, 'battle_views', view);
+      art.setScale(Math.max(W / art.width, H / art.height)).setAlpha(0.72);
+    } else {
+      this.nightBackdrop('title_bg', 0.65);
+    }
     for (const [key, y, a, ms] of [['fog_dark', 40, 0.5, 9000], ['fog_light', 100, 0.4, 7000]] as const) {
       const f1 = this.add.image(0, y, key).setOrigin(0, 0).setAlpha(a);
       const f2 = this.add.image(W, y, key).setOrigin(0, 0).setAlpha(a);
@@ -60,6 +67,7 @@ export class LocationStubScene extends BaseScene {
 
   create(): void {
     this.setup(P.ink);
+    this.nightBackdrop();
     const l = this.loc;
     this.panel(8, 8, W - 16, H - 16, P.ink2, P.paperDark, 1);
     this.text(16, 14, `${l.id + 1}. ${l.name}`, { size: 9, color: P.gold });

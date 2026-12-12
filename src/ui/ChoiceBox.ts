@@ -17,15 +17,23 @@ export class ChoiceBox {
   constructor(private scene: BaseScene, private fixed = false) {}
 
   /** w — ширина окна (по умолчанию узкое, для «Да / Нет»). */
-  show(options: string[], onPick: (i: number) => void, w = 92): void {
+  show(options: string[], onPick: (i: number) => void, w = 92, title = ''): void {
     this.close();
     const s = this.scene;
-    const h = 8 + options.length * 11;
+    const header = title ? 13 : 0;
+    const h = 8 + header + options.length * 11;
     const x = W - w - 6, y = 120 - h;
     const g = s.add.graphics().setDepth(110);
     drawPanel(g, x, y, w, h, P.ink, P.gold, 0.96);
-    this.texts = options.map((o, i) => s.text(x + 8, y + 4 + i * 11, o, { size: 7 }).setDepth(111));
+    this.texts = options.map((o, i) => s.text(x + 8, y + header + 4 + i * 11, o, { size: 7 }).setDepth(111));
     this.objs = [g, ...this.texts];
+    if (title) this.objs.push(s.text(x + 7, y + 4, title, { size: 7, color: P.white }).setDepth(111));
+    options.forEach((_, i) => {
+      const row = s.add.zone(x + 2, y + header + 2 + i * 11, w - 4, 11)
+        .setOrigin(0).setDepth(112).setInteractive({ useHandCursor: true });
+      row.on('pointerdown', () => { this.sel = i; this.handle('confirm'); });
+      this.objs.push(row);
+    });
     if (this.fixed) for (const o of this.objs) s.pinToScreen(o as Phaser.GameObjects.Image);
     this.options = options;
     this.sel = 0;

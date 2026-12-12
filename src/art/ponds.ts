@@ -1,4 +1,5 @@
 import { P } from './palette';
+import { moonWash, windowGlow } from './nightLight';
 import { PixelGrid, makeCanvas, px, fill, disc, hash } from './pixels';
 import { seg } from './battle';
 import type { Face } from './enemies';
@@ -125,7 +126,12 @@ export function drawPonds(): HTMLCanvasElement {
         let col: string;
         if (d > 1) col = P.dirtDark; // берег
         else if (d > 0.86) col = P.waterDark;
-        else col = hash(x >> 2, y, 113 + pi) > 0.85 ? P.water2 : (y + (x >> 3)) % 7 === 0 ? P.fog : P.water; // туман и на воде
+        else {
+          const glintX = p.cx + p.rx * 0.24 + 3 * Math.sin(y * 0.55);
+          const glintWidth = 2 + 8 * hash(y, pi, 115);
+          const moonlit = y % 4 === 0 && Math.abs(x - glintX) < glintWidth;
+          col = moonlit ? P.fogLight : hash(x >> 3, y, 113 + pi) > 0.92 ? P.water2 : P.water;
+        }
         px(ctx, x, y, col);
       }
     // камыш по краю
@@ -183,13 +189,21 @@ export function drawPonds(): HTMLCanvasElement {
   fill(ctx, 274, 72, 12, 24, P.wood);
   fill(ctx, 280, 66, 1, 30, P.woodDark);
   // башенка
-  fill(ctx, 270, 8, 20, 30, P.wall);
-  fill(ctx, 284, 8, 6, 30, P.paperDark);
+  fill(ctx, 270, 8, 20, 30, P.wood);
+  fill(ctx, 284, 8, 6, 30, P.woodDark);
+  for (let x = 271; x < 289; x += 3) fill(ctx, x, 9, 1, 28, P.woodDark);
+  fill(ctx, 268, 28, 24, 2, P.woodDark);
   fill(ctx, 276, 16, 8, 10, P.ink3);
   disc(ctx, 280, 16, 4, P.ink3);
   for (let y = 0; y < 10; y++) fill(ctx, 280 - Math.floor(y / 1.2), y - 2, Math.floor(y / 1.2) * 2 + 1, 1, P.roof2);
   fill(ctx, 280, -2, 1, 4, P.gold);
 
+  moonWash(ctx);
+  for (const wx of [212, 238, 314, 340]) {
+    windowGlow(ctx, wx + 4, 69, 13);
+    fill(ctx, wx + 1, 64, 2, 12, P.strawLight);
+    fill(ctx, wx + 5, 64, 2, 12, P.goldDark);
+  }
   // кусты по нижнему краю
   for (let x = -4; x < PD_W + 6; x += 8) {
     disc(ctx, x + Math.floor(hash(x, 2, 123) * 4), 297, 6, P.forest);
@@ -340,6 +354,9 @@ export function letterGrid(face: Face): PixelGrid {
   seg(g, 48, 37, 33, 26, P.paperDark);
   // марка в углу и стёртый адрес
   g.rect(39, 15, 7, 8, P.water2).rect(40, 16, 5, 6, P.water).set(42, 17, P.white);
+  // Миниатюра кирхи на марке и зубцы по краям бумаги.
+  g.rect(41, 19, 3, 2, P.paper).rect(43, 17, 1, 3, P.paper).set(43, 16, P.roof);
+  for (let y = 16; y < 23; y += 2) g.set(39, y, P.white).set(45, y, P.white);
   for (let x = 8; x < 22; x += 2) g.set(x, 30, P.fogLight);
   // печать — рот
   const mx = 26, my = 27;

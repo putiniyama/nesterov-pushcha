@@ -28,7 +28,7 @@ export class TitleScene extends BaseScene {
     this.stage = 'intro';
     this.sel = 0;
     this.introObjs = [];
-    this.add.image(0, 0, 'title_bg').setOrigin(0, 0);
+    this.nightBackdrop('title_bg', 0.92);
     this.slots = new SlotMenu(this);
     this.fog('fog_dark', 112, 0.55, 26000);
     this.fog('fog_light', 124, 0.45, 18000);
@@ -89,7 +89,6 @@ export class TitleScene extends BaseScene {
     if (this.stage !== 'intro') return;
     this.stage = 'press';
     this.press = this.text(W / 2, 130, 'Нажми ПРОБЕЛ', { size: 8, color: P.white, origin: [0.5, 0], shadow: P.ink });
-    this.blink(this.press);
   }
 
   private showMenu(): void {

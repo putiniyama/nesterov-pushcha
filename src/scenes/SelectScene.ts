@@ -28,6 +28,7 @@ export class SelectScene extends BaseScene {
 
   create(): void {
     this.setup(P.ink);
+    this.nightBackdrop();
     this.text(W / 2, 8, QUESTION, { size: 9, color: P.paper, origin: [0.5, 0] });
     const total = HEROES.length * CARD_W + (HEROES.length - 1) * GAP;
     const x0 = Math.round((W - total) / 2), y0 = 30;

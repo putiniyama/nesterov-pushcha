@@ -11,6 +11,7 @@ export class QuestionScene extends BaseScene {
 
   create(): void {
     this.setup('#000000');
+    this.nightBackdrop('title_bg', 0.58);
     const t = this.text(W / 2, H / 2 - 8, '', { size: 12, color: P.paper, origin: [0.5, 0.5] });
     const tw = new Typewriter(this, t, 0.7);
     let ready = false;

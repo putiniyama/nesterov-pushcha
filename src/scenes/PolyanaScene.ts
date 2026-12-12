@@ -79,12 +79,12 @@ export class PolyanaScene extends BaseScene {
     this.chaser = undefined;
 
     // мир
-    this.add.image(0, 0, 'py_ground').setOrigin(0, 0).setDepth(0);
+    this.add.image(0, 0, 'py_ground').setOrigin(0, 0).setScale(0.5).setDepth(0);
     this.add.image(PADDOCK.x, PADDOCK.y, 'py_fence').setOrigin(0, 1).setDepth(PADDOCK.y);
     this.add.image(PADDOCK.x, PADDOCK.y + PADDOCK.h, 'py_fence').setOrigin(0, 1).setDepth(PADDOCK.y + PADDOCK.h);
     this.solids = pyWalls();
     for (const p of PY_PROPS) {
-      this.add.image(p.x, p.y, p.key).setOrigin(0.5, 1).setDepth(p.y);
+      this.sceneryProp(p.x, p.y, p.key);
       if (p.solid) this.solids.push([p.x - p.solid[0] / 2, p.y - p.solid[1], p.solid[0], p.solid[1]]);
     }
 
@@ -234,7 +234,7 @@ export class PolyanaScene extends BaseScene {
     this.nika.setDepth(this.nika.y);
     this.followStork(dt);
     this.updateChaser(dt);
-    if (canMove) this.checkTriggers();
+    if (canMove && !this.busy && !this.chaser) this.checkTriggers();
   }
 
   private standStill(): void {
@@ -278,7 +278,8 @@ export class PolyanaScene extends BaseScene {
     }
     if (!target) return;
     const d = Math.hypot(target.x - s.x, target.y - s.y);
-    if (d < 0.5) return;
+    if (d < 0.5) { s.play('stork-idle', true); return; }
+    s.play('stork-walk', true);
     const step = Math.min(d, SPEED * 1.05 * dt);
     const vx = ((target.x - s.x) / d) * step;
     s.x += vx;
@@ -466,15 +467,8 @@ export class PolyanaScene extends BaseScene {
     const img = this.horses[i];
     const h = HORSES[i];
     Sfx.sketch();
-    // новая масть «проявляется» снизу вверх поверх наброска
-    const col = this.add.image(h.x, h.y, `py_horse${i}`).setOrigin(0.5, 1).setDepth(h.y + 0.5).setFlipX(img.flipX);
-    const fh = col.height;
-    col.setCrop(0, fh, col.width, 0);
-    this.tweens.addCounter({
-      from: 0, to: fh, duration: 900, ease: 'Quad.easeOut',
-      onUpdate: (tw) => { const v = Math.round(tw.getValue() ?? 0); col.setCrop(0, fh - v, col.width, v); },
-      onComplete: () => { img.setTexture(`py_horse${i}`); col.destroy(); },
-    });
+    this.tweens.add({ targets: img, alpha: 0.3, duration: 250, yoyo: true,
+      onYoyo: () => img.setTexture(`py_horse${i}`) });
     this.sparkles(h.x, h.y - 14, 10, TRACE_COLORS[i]);
     this.time.delayedCall(1000, () => {
       Sfx.neigh();
@@ -758,17 +752,10 @@ export class PolyanaScene extends BaseScene {
     }
     if (result === 'spare') {
       if (st) {
-        // по серой шерсти бегут золотые штрихи
-        const gold = this.add.sprite(st.x, st.y, 'stallion_gold', 'happy').setOrigin(0.5, 1).setDepth(st.depth + 0.5).setFlipX(st.flipX);
-        const fh = gold.height;
-        gold.setCrop(0, 0, gold.width, 0);
         st.setFrame('happy');
         Sfx.spare();
-        this.tweens.addCounter({
-          from: 0, to: fh, duration: 1400, ease: 'Sine.easeInOut',
-          onUpdate: (tw) => gold.setCrop(0, 0, gold.width, Math.round(tw.getValue() ?? 0)),
-          onComplete: () => { st.setTexture('stallion_gold', 'happy'); gold.destroy(); },
-        });
+        this.tweens.add({ targets: st, alpha: 0.4, duration: 450, yoyo: true,
+          onYoyo: () => st.setTexture('stallion_gold', 'happy') });
         this.sparkles(st.x, st.y - 26, 14, P.gold);
       }
       this.herdCheer();

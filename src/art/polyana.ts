@@ -1,4 +1,5 @@
 import { P } from './palette';
+import { moonWash, windowGlow } from './nightLight';
 import { PixelGrid, makeCanvas, px, fill, disc, hash } from './pixels';
 import { seg } from './battle';
 import type { Face } from './enemies';
@@ -185,6 +186,7 @@ export function stallionGrid(face: Face, coat: Coat = STALLION_GREY): PixelGrid 
   drawHorse(g, 1.8, coat, face, 2, 3);
   // пряди гривы на ветру
   for (const [x, y] of [[20, 6], [23, 10], [26, 14]]) seg(g, x, y, x + 5, y - 2, coat.mane, 1);
+  for (const [x, y] of [[21, 6], [24, 10], [27, 14]]) seg(g, x, y, x + 3, y - 1, coat.shade, 1);
   if (face === 'hurt') g.set(30, 20, null).set(31, 21, null).set(40, 18, coat.shade);
   return g.outline(coat.line);
 }
@@ -420,7 +422,18 @@ export function drawPolyana(): HTMLCanvasElement {
   fill(ctx, 122, 70, 20, 9, P.woodDark);
   fill(ctx, 123, 71, 18, 7, P.paperDark);
   for (let x = 125; x < 139; x += 3) px(ctx, x, 74, P.fog);
+  moonWash(ctx);
+  for (const wx of [40, 60, 136, 156]) {
+    windowGlow(ctx, wx + 5, 64, 13);
+    fill(ctx, wx + 1, 61, 3, 5, P.goldDark);
+    fill(ctx, wx + 6, 61, 3, 5, P.strawLight);
+  }
   // флюгер-конёк на крыше
+  for (let x = sx + 3; x < sx + sw; x += 8) {
+    fill(ctx, x, wallY + 1, 2, 3, P.woodDark);
+    px(ctx, x, wallY + 1, P.wood);
+  }
+  fill(ctx, sx + 11, roofY, sw - 22, 1, P.cobble);
   fill(ctx, 99, 6, 1, 10, P.metalDark);
   fill(ctx, 95, 6, 9, 3, P.metal); px(ctx, 94, 7, P.metal);
 

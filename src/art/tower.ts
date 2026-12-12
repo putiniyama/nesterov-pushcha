@@ -1,4 +1,5 @@
 import { P } from './palette';
+import { moonWash, windowGlow } from './nightLight';
 import { PixelGrid, makeCanvas, px, fill, disc, hash, fillPoly } from './pixels';
 import { seg } from './battle';
 
@@ -156,6 +157,12 @@ export function drawTower(): HTMLCanvasElement {
       px(ctx, x, y, col);
     }
   // цоколь
+  // Два выступающих пояса кладки подчёркивают цилиндрический ствол.
+  for (const y of [145, 245]) {
+    fill(ctx, sx0 - 2, y, sx1 - sx0 + 4, 4, P.brickDark);
+    fill(ctx, sx0 + 5, y, sx1 - sx0 - 18, 1, P.brickLight);
+    for (let x = sx0 + 6; x < sx1 - 4; x += 8) px(ctx, x, y + 1, P.mortar);
+  }
   for (let y = 336; y < sy1; y++) for (let x = sx0 - 2; x < sx1 + 2; x++) px(ctx, x, y, (x >> 3) % 2 === (y >> 3) % 2 ? P.fog : P.pencil);
   fill(ctx, sx0 - 2, 336, sx1 - sx0 + 4, 1, P.fogLight);
   // дверь с аркой и замком
@@ -178,6 +185,12 @@ export function drawTower(): HTMLCanvasElement {
       fill(ctx, 231, wy + 10, 12, 1, P.metalDark);
       px(ctx, 233, wy + 5, P.water2);
     }
+  }
+  moonWash(ctx);
+  windowGlow(ctx, 237, 167, 16);
+  for (const wx of [232, 238]) {
+    fill(ctx, wx, 161, 3, 6, P.goldDark);
+    fill(ctx, wx, 170, 3, 6, P.strawLight);
   }
   // карниз под галереей
   fill(ctx, sx0 - 6, 108, sx1 - sx0 + 12, 6, P.brickDark);

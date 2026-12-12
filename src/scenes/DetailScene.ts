@@ -24,10 +24,14 @@ export class DetailScene extends BaseScene {
 
   create(): void {
     this.setup(P.ink);
+    this.nightBackdrop();
     const h = this.hero;
     // портрет во весь рост
     this.panel(10, 10, 92, 142, P.ink2, P.gold, 1);
-    const sp = this.add.sprite(56, 136, 'nika', 'down0').setScale(4).setOrigin(0.5, 1);
+    if (this.textures.exists('party_portraits')) {
+      this.add.image(56, 54, 'party_portraits', 'portrait_nika').setDisplaySize(84, 84);
+    }
+    const sp = this.add.sprite(56, 136, 'nika', 'down0').setScale(2).setOrigin(0.5, 1);
     this.tweens.add({ targets: sp, y: 135, duration: 700, yoyo: true, repeat: -1, ease: 'Stepped' });
 
     const x = 114;

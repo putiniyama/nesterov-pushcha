@@ -22,6 +22,7 @@ export class IntroScene extends BaseScene {
 
   create(): void {
     this.setup(P.ink);
+    this.nightBackdrop('title_bg', 0.25);
     this.idx = 0;
     this.escAt = 0;
     const x = (W - SLIDE_W) / 2, y = 10;

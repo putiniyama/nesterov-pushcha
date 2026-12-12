@@ -79,12 +79,12 @@ export class TowerScene extends BaseScene {
     this.chaser = undefined;
 
     // мир
-    this.add.image(0, 0, 'tw_ground').setOrigin(0, 0).setDepth(0);
+    this.add.image(0, 0, 'tw_ground').setOrigin(0, 0).setScale(0.5).setDepth(0);
     for (const g of Object.keys(GAPS) as GapId[]) if (hasFlag(s, `tower_${g}`)) this.addSteps(g, false);
     this.rebuildFloors();
     this.solids = [];
     for (const p of TW_PROPS) {
-      this.add.image(p.x, p.y, p.key).setOrigin(0.5, 1).setDepth(p.y);
+      this.sceneryProp(p.x, p.y, p.key);
       if (p.solid) this.solids.push([p.x - p.solid[0] / 2, p.y - p.solid[1], p.solid[0], p.solid[1]]);
     }
 
@@ -227,7 +227,7 @@ export class TowerScene extends BaseScene {
     this.nika.setDepth(this.nika.y);
     this.followStork(dt);
     this.updateChaser(dt);
-    if (canMove) this.checkTriggers();
+    if (canMove && !this.busy && !this.chaser) this.checkTriggers();
   }
 
   private standStill(): void {
@@ -280,7 +280,8 @@ export class TowerScene extends BaseScene {
     }
     if (!target) return;
     const d = Math.hypot(target.x - s.x, target.y - s.y);
-    if (d < 0.5) return;
+    if (d < 0.5) { s.play('stork-idle', true); return; }
+    s.play('stork-walk', true);
     const step = Math.min(d, SPEED * 1.05 * dt);
     const vx = ((target.x - s.x) / d) * step;
     s.x += vx;

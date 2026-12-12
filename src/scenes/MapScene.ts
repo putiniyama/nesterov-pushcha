@@ -199,7 +199,7 @@ export class MapScene extends BaseScene {
     });
     if (this.stork) {
       this.stork.setFlipX(dx > 0);
-      this.tweens.add({ targets: this.stork, x: to.x + (dx > 0 ? -STORK_DX : STORK_DX), y: to.y + 3, duration: ms, delay: 180, ease: 'Sine.easeInOut' });
+      this.tweens.add({ targets: this.stork, x: to.x + (dx > 0 ? -STORK_DX : STORK_DX), y: to.y + 3, duration: ms, ease: 'Sine.easeInOut', onStart: () => this.stork?.play('stork-walk'), onComplete: () => this.stork?.play('stork-idle') });
     }
   }
 

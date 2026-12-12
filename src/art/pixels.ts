@@ -1,5 +1,22 @@
 import { P } from './palette';
 
+const litColors = new Map<string, string>();
+
+function moonlit(color: string, highlight: boolean): string {
+  const key = color + (highlight ? '+' : '-');
+  const cached = litColors.get(key);
+  if (cached) return cached;
+  const rgb = parseInt(color.slice(1), 16);
+  const light = highlight ? [198, 219, 244] : [16, 23, 45];
+  const amount = highlight ? 0.19 : 0.17;
+  const result = '#' + light.map((channel, i) => {
+    const original = (rgb >> (16 - 8 * i)) & 255;
+    return Math.round(original + (channel - original) * amount).toString(16).padStart(2, '0');
+  }).join('');
+  litColors.set(key, result);
+  return result;
+}
+
 /** Сетка пикселей: рисуем по клеткам, потом добавляем обводку и переносим на canvas. */
 export class PixelGrid {
   readonly data: (string | null)[];
@@ -40,12 +57,17 @@ export class PixelGrid {
     for (let i = 0; i < this.data.length; i++) g.data[i] = this.data[i] ? c : null;
     return g;
   }
-  drawTo(ctx: CanvasRenderingContext2D, ox: number, oy: number, scale = 1): void {
+  drawTo(ctx: CanvasRenderingContext2D, ox: number, oy: number, scale = 1, edgeLight = true): void {
     for (let y = 0; y < this.h; y++)
       for (let x = 0; x < this.w; x++) {
         const c = this.data[y * this.w + x];
         if (!c) continue;
-        ctx.fillStyle = c;
+        // Верхняя грань ткани, перьев и металла ловит лунный свет.
+        // Сохраняем цвет глаз, контура и сигнала атаки.
+        const shade = edgeLight && this.w >= 12 && c !== P.eye && c !== P.ink && c !== P.outline && c !== P.red;
+        const upperEdge = this.get(x, y - 1) !== c;
+        const lowerEdge = this.get(x, y + 1) !== c;
+        ctx.fillStyle = shade && upperEdge !== lowerEdge ? moonlit(c, upperEdge) : c;
         ctx.fillRect(ox + x * scale, oy + y * scale, scale, scale);
       }
   }

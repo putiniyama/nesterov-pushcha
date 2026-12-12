@@ -43,6 +43,9 @@ function nikaHead(g: PixelGrid, y0: number, dir: Dir): void {
     g.rect(3, y0 + 3, 4, 1, P.hair);
     g.set(4, y0 + 5, P.eye);
     g.set(4, y0 + 7, P.blush);
+    // Световой блик на глазу и отдельная прядь делают профиль читаемее
+    // даже при маленьком размере спрайта.
+    g.set(5, y0 + 5, P.white);
     g.rect(7, y0 + 4, 5, 5, P.hair);
     g.set(8, y0 + 5, P.skinShade); // ухо
     g.set(8, y0 + 3, P.gold); // карандаш
@@ -88,7 +91,10 @@ export function nikaFrame(dir: Dir, frame: number, outline = true): PixelGrid {
     g.rect(4, y0 + 10, 7, 7, P.coat);
     g.rect(4, y0 + 10, 1, 7, P.coatLight);
     g.rect(4, y0 + 16, 7, 1, P.coatShade);
+    g.set(7, y0 + 12, P.coatLight);
+    g.set(8, y0 + 13, P.coatLight);
     g.rect(10, y0 + 11, 2, 4, P.bag); // рюкзак сзади
+    g.set(11, y0 + 10, P.gold).set(11, y0 + 11, P.wood); // карандаш в боковом кармане
     const ax = frame === 1 ? 5 : frame === 3 ? 8 : 6;
     g.rect(ax, y0 + 11, 2, 5, P.coatShade);
     g.rect(ax, y0 + 16, 2, 1, P.skin);
@@ -98,6 +104,7 @@ export function nikaFrame(dir: Dir, frame: number, outline = true): PixelGrid {
     g.rect(11, y0 + 10, 1, 7, P.coatShade);
     g.rect(4, y0 + 10, 1, 6, P.coatLight);
     g.rect(4, y0 + 16, 8, 1, P.coatShade);
+    g.set(7, y0 + 12, P.coatLight).set(8, y0 + 13, P.coatLight);
     const swingL = frame === 3 ? 1 : 0, swingR = frame === 1 ? 1 : 0;
     g.rect(3, y0 + 10, 1, 6 - swingL, P.coat);
     g.set(3, y0 + 16 - swingL, P.skin);
@@ -105,6 +112,7 @@ export function nikaFrame(dir: Dir, frame: number, outline = true): PixelGrid {
     g.set(12, y0 + 16 - swingR, P.skin);
     if (dir === 'down') {
       g.set(8, y0 + 12, P.coatShade).set(8, y0 + 14, P.coatShade);
+      g.rect(5, y0 + 14, 2, 1, P.coatShade).set(6, y0 + 15, P.coatLight);
       g.set(5, y0 + 10, P.bag).set(10, y0 + 10, P.bag); // лямки
     } else {
       g.rect(5, y0 + 11, 6, 5, P.bag);
@@ -149,7 +157,7 @@ export function lockedHero(kind: LockedHero): PixelGrid {
 export const STORK_W = 18;
 export const STORK_H = 24;
 
-export function storkFrame(frame: 'idle' | 'idle2' | 'fly1' | 'fly2'): PixelGrid {
+export function storkFrame(frame: 'idle' | 'idle2' | 'step1' | 'step2' | 'fly1' | 'fly2'): PixelGrid {
   const g = new PixelGrid(STORK_W, STORK_H);
   if (frame === 'fly1' || frame === 'fly2') {
     const up = frame === 'fly1';
@@ -185,12 +193,18 @@ export function storkFrame(frame: 'idle' | 'idle2' | 'fly1' | 'fly2'): PixelGrid
   g.rect(6, 14, 7, 1, P.storkShade);
   g.rect(10, 10, 5, 4, P.storkBlack); // крыло
   g.rect(14, 11, 2, 2, P.storkBlack); // хвост
-  g.set(11, 10, P.ink3);
+  g.set(11, 10, P.ink3).set(12, 11, P.pencil).set(13, 12, P.ink3);
+  g.set(8, 11, P.storkShade).set(9, 12, P.storkShade);
+  // Несколько перьевых ступеней вместо плоского белого блока.
+  g.set(7, 10, P.storkShade).set(8, 10, P.stork);
+  g.set(7, 13, P.storkShade).set(8, 13, P.stork);
   // ноги
-  g.rect(7, 15, 1, 7, P.beak);
-  g.rect(10, 15, 1, 7, P.beak);
-  g.rect(5, 22, 3, 1, P.beakDark);
-  g.rect(9, 22, 3, 1, P.beakDark);
+  for (const x of [7, 10]) {
+    const lifted = (frame === 'step1' && x === 7) || (frame === 'step2' && x === 10);
+    g.rect(x, 15, 1, lifted ? 3 : 7, P.beak);
+    if (lifted) g.rect(x - 1, 18, 2, 1, P.beak).rect(x - 2, 19, 2, 1, P.beak);
+    g.rect(lifted ? x - 4 : x - 2, lifted ? 20 : 22, 3, 1, P.beakDark);
+  }
   return g.outline();
 }
 
@@ -203,6 +217,8 @@ export function nikaPortrait(mood: 'calm' | 'surprised' = 'calm'): PixelGrid {
   g.rect(8, 3, 16, 2, P.hair);
   g.rect(6, 5, 20, 4, P.hair);
   g.rect(5, 9, 22, 14, P.hair);
+  g.rect(5, 13, 2, 7, P.hairDark);
+  g.rect(25, 12, 2, 8, P.hairDark);
   g.rect(10, 4, 5, 1, P.hairLight);
   g.rect(7, 6, 4, 2, P.hairLight);
   // лицо
@@ -231,6 +247,8 @@ export function nikaPortrait(mood: 'calm' | 'surprised' = 'calm'): PixelGrid {
   g.rect(24, 24, 2, 8, P.coatShade);
   g.rect(12, 26, 1, 6, P.coatShade);
   g.rect(19, 26, 1, 6, P.coatShade);
+  g.rect(8, 25, 4, 1, P.coatLight);
+  g.rect(20, 25, 4, 1, P.coatShade);
   return g;
 }
 
@@ -254,5 +272,7 @@ export function storkPortrait(): PixelGrid {
   g.rect(10, 24, 18, 8, P.stork);
   g.rect(24, 22, 8, 10, P.storkBlack); // крыло
   g.rect(22, 26, 2, 6, P.storkShade);
+  g.rect(12, 24, 3, 1, P.storkShade);
+  g.rect(15, 25, 3, 1, P.storkShade);
   return g;
 }

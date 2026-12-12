@@ -147,8 +147,8 @@ export function isGameFinished(s: SaveData): boolean {
 /** Какую сцену с гидом показать сейчас (или null). Порядок важен: плохой путь — сразу. */
 export function nextGuideEvent(s: SaveData): GuideEvent | null {
   if (!s.guide.present) return null;
-  if (isBadRoute(s)) return 'leave_bad';
   const done = completedCount(s);
+  if (s.erasedKeepers > 0 || (done >= GUIDE_STAYS_FOR && isBadRoute(s))) return 'leave_bad';
   if (done >= GUIDE_STAYS_FOR) return 'farewell';
   const seen = (e: GuideEvent) => s.guide.seen.includes(e);
   if (!seen('hello')) return 'hello';

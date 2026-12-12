@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { W, H, ZOOM, FONT_FAMILY, FONT_SCALE } from '../config';
+import { W, H, ZOOM, FRAME_HEIGHT, FONT_FAMILY, FONT_SCALE } from '../config';
 import { P, hex } from '../art/palette';
 import { unlockAudio } from '../ui/sfx';
 
@@ -41,6 +41,23 @@ export abstract class BaseScene extends Phaser.Scene {
     cam.centerOn(W / 2, H / 2);
     cam.setBackgroundColor(bg);
     cam.fadeIn(280, 0, 0, 0);
+  }
+
+  /** Кадр ночного пейзажа под текстом. Заполняет экран без растяжения. */
+  protected nightBackdrop(texture = 'title_bg', opacity = 0.4): void {
+    const key = texture === 'title_bg' && this.textures.exists('night_ponds_hd') ? 'night_ponds_hd' : texture;
+    const landscape = this.add.image(W / 2, H / 2, key);
+    landscape.setScale(Math.max(W / landscape.width, H / landscape.height)).setAlpha(opacity);
+  }
+
+  /** Низкая луна отбрасывает тень той же формы, что крона, скамья или фонарь. */
+  protected sceneryProp(x: number, y: number, key: string): Phaser.GameObjects.Image {
+    const image = this.add.image(x, y, key).setOrigin(0.5, 1).setDepth(y);
+    if (image.height >= 12) {
+      this.add.image(x, y, key).setOrigin(0.5, 1).setScale(0.9, 0.28)
+        .setAngle(-48).setTint(hex(P.night)).setTintMode(Phaser.TintModes.FILL).setAlpha(0.35).setDepth(0.5);
+    }
+    return image;
   }
 
   text(x: number, y: number, str: string, o: TextOpts = {}): Phaser.GameObjects.Text {
@@ -115,7 +132,7 @@ export abstract class BaseScene extends Phaser.Scene {
 }
 
 export const PIN_DX = (W * (ZOOM - 1)) / 2;
-export const PIN_DY = (H * (ZOOM - 1)) / 2;
+export const PIN_DY = (FRAME_HEIGHT - H) / 2;
 
 /** clear=false — дорисовать рамку к уже нарисованному (несколько рамок в одной графике). */
 export function drawPanel(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, fillColor: string, border: string, alpha = 0.92, clear = true): void {
@@ -127,8 +144,20 @@ export function drawPanel(g: Phaser.GameObjects.Graphics, x: number, y: number, 
   g.fillRect(x + 1, y + h - 1, w - 2, 1);
   g.fillRect(x, y + 1, 1, h - 2);
   g.fillRect(x + w - 1, y + 1, 1, h - 2);
-  // уголки-«заклёпки»
-  g.fillStyle(hex(P.goldDark), 1);
+  // Отблеск вдоль верхнего канта и серебряные уголки.
+  if (w >= 40 && h >= 16) {
+    if (fillColor === P.ink || fillColor === P.ink2) {
+      g.fillStyle(hex(P.water2), 0.12).fillRoundedRect(x + 2, y + 2, w - 4, h / 3, 1);
+      g.fillStyle(hex(P.night), 0.3).fillRect(x + 2, y + h - 4, w - 4, 2);
+    }
+    g.fillStyle(hex(P.water2), 0.45).fillRect(x + 5, y + 2, w - 10, 1);
+    g.fillStyle(hex(P.ink3), 0.8).fillRect(x + 4, y + h - 2, w - 8, 0.5);
+    for (const edge of [x + 2, x + w - 5]) {
+      g.fillStyle(hex(border), 0.8).fillRect(edge, y + 1.5, 3, 0.5);
+      g.fillRect(edge, y + h - 2, 3, 0.5);
+    }
+  }
+  g.fillStyle(hex(P.moon), 0.85);
   g.fillRect(x + 2, y + 2, 1, 1);
   g.fillRect(x + w - 3, y + 2, 1, 1);
   g.fillRect(x + 2, y + h - 3, 1, 1);

@@ -4,6 +4,7 @@ import { W, H } from '../config';
 import { P, hex } from '../art/palette';
 import { ENEMIES, EnemyInfo, ActInfo, TUTORIAL, MemberId, AttackId, CALL_STORK } from '../data/battles';
 import { ITEMS } from '../data/items';
+import { attackCycle } from '../data/attackCycle';
 import { HEROES, GUIDE_NAME } from '../data/story';
 import { DialogBox } from '../ui/DialogBox';
 import { Typewriter } from '../ui/Typewriter';
@@ -100,8 +101,10 @@ export class BattleScene extends BaseScene {
   private mode: Mode = 'busy';
   private dialog!: DialogBox;
   private boxText!: Phaser.GameObjects.Text;
+  private advanceHint!: Phaser.GameObjects.Text;
   private boxTw!: Typewriter;
   private waitResolve?: () => void;
+  private beatInput?: () => void;
 
   private cardGfx!: Phaser.GameObjects.Graphics;
   private cardTexts: Phaser.GameObjects.Text[] = [];
@@ -123,6 +126,8 @@ export class BattleScene extends BaseScene {
   private seen = new Set<string>();
   private actsUsed = new Set<string>();
   private turn = 0;
+  private attackDeck: AttackId[] = [];
+  private lastAttack?: AttackId;
   private ended = false;
   private items: string[] = [];
   private itemsBackup: string[] = [];
@@ -136,8 +141,6 @@ export class BattleScene extends BaseScene {
   private spd = 1;
   private rate = 1;
 
-  private grid!: Phaser.GameObjects.Graphics;
-  private gridT = 0;
 
   // уворот
   private boxGfx!: Phaser.GameObjects.Graphics;
@@ -179,9 +182,12 @@ export class BattleScene extends BaseScene {
     this.seen.clear();
     this.actsUsed.clear();
     this.turn = 0;
+    this.attackDeck = [];
+    this.lastAttack = undefined;
     this.ended = false;
     this.invuln = 0;
     this.waitResolve = undefined;
+    this.beatInput = undefined;
     this.chooseResolve = undefined;
 
     const save = Session.save;
@@ -192,6 +198,11 @@ export class BattleScene extends BaseScene {
     this.turnHits = 0;
 
     this.drawBackground();
+    const keeper = this.enemy.sprite ?? 'scarecrow';
+    if (this.textures.exists('keeper_portraits') && this.textures.get('keeper_portraits').has(keeper)) {
+      this.panel(W - 39, 3, 36, 36, P.ink, P.fogLight).setDepth(12);
+      this.add.image(W - 21, 21, 'keeper_portraits', keeper).setDisplaySize(32, 32).setDepth(13);
+    }
 
     // герои: Тимофей в бою, только пока он рядом (после ухода гида Ника дерётся одна)
     const nika = HEROES[0];
@@ -219,6 +230,9 @@ export class BattleScene extends BaseScene {
     this.panel(4, TEXT_Y, W - 8, 29, P.ink, P.paper, 1).setDepth(30);
     this.boxText = this.text(12, TEXT_Y + 5, '', { size: 7, wrap: W - 28, lineSpacing: 1 }).setDepth(31);
     this.boxTw = new Typewriter(this, this.boxText, 1, true);
+    this.advanceHint = this.text(W - 8, TEXT_Y - 9, 'Пробел / Enter  ›', {
+      size: 6, color: P.gold, origin: [1, 0],
+    }).setDepth(31).setVisible(false);
 
     // рамка уворота
     this.boxGfx = this.add.graphics().setDepth(40).setVisible(false);
@@ -251,12 +265,43 @@ export class BattleScene extends BaseScene {
     return { id, name, color, hp, maxHp: hp, atk, def, tex, spr, home, defending: false };
   }
 
-  // ---------- фон: «тетрадный» лист с бегущей сеткой ----------
-
   private drawBackground(): void {
+    if (this.enemy.ground === 'bridge') {
+      this.add.image(-165, 0, 'bridge_view').setOrigin(0);
+      this.add.rectangle(0, 118, W, H - 118, hex(P.ink)).setOrigin(0);
+      return;
+    }
+    if (this.enemy.ground !== 'garden' && this.textures.exists('battle_views')) {
+      const view = this.enemy.ground === 'roof' ? 'roof' : this.enemy.tier === 2 ? 'paddock' : 'forest';
+      this.add.image(0, 0, 'battle_views', view + '_arena').setOrigin(0).setDisplaySize(W, 118);
+      return;
+    }
+    if (this.enemy.ground === 'garden' && this.textures.exists('night_ponds_hd')) {
+      this.add.image(W / 2, 59, 'night_ponds_hd').setDisplaySize(W, H).setAlpha(0.86);
+      return;
+    }
     const g = this.add.graphics();
-    g.fillStyle(hex('#0d0b14'), 1).fillRect(0, 0, W, H);
+    g.fillStyle(hex(P.ink), 1).fillRect(0, 0, W, H);
+    g.fillStyle(hex(P.sky1)).fillRect(0, 24, W, 72);
+    g.fillStyle(hex(P.sky2)).fillRect(0, 52, W, 44);
+    for (let i = 0; i < 44; i++) {
+      g.fillStyle(hex(P.fogLight), 0.65).fillRect((i * 73) % W, (i * 31) % 46, 1, 1);
+    }
+    g.fillStyle(hex(P.water), 0.65).fillCircle(222, 27, 11);
+    g.fillStyle(hex(P.moon)).fillCircle(222, 27, 8);
+    for (let x = -6; x < W; x += 8) {
+      const top = 56 + Math.round(5 * Math.sin(x / 23));
+      g.fillStyle(hex(P.night2)).fillTriangle(x - 5, 80, x + 3, top, x + 11, 80);
+    }
+    g.fillStyle(hex(P.forest3)).fillRect(0, 80, W, 16);
     if (this.enemy.ground === 'roof') {
+      // Вид с башни на крыши Нестерова и огни вдоль железной дороги.
+      for (let x = -8; x < W; x += 26) {
+        const y = 74 + Math.round(4 * Math.sin(x / 16));
+        g.fillStyle(hex(P.ink2)).fillRect(x, y, 19, 16).fillTriangle(x - 2, y, x + 8, y - 7, x + 21, y);
+        g.fillStyle(hex(P.goldDark)).fillRect(x + 4, y + 4, 2, 3);
+      }
+      g.fillStyle(hex(P.metal)).fillRect(0, 91, W, 1);
       // настил на верхушке башни
       g.fillStyle(hex(P.metalDark), 1).fillRect(0, 96, W, 22);
       g.fillStyle(hex(P.metalLight), 1).fillRect(0, 96, W, 1);
@@ -265,6 +310,13 @@ export class BattleScene extends BaseScene {
         g.fillStyle(hex(P.metal), 1).fillRect(x + 3, 99, 1, 1).fillRect(x + 3, 114, 1, 1);
       }
     } else if (this.enemy.ground === 'garden') {
+      // Силуэт белой кирхи Чистых Прудов на дальнем берегу.
+      g.fillStyle(hex(P.fog)).fillRect(34, 65, 24, 13).fillRect(30, 55, 7, 23);
+      g.fillStyle(hex(P.ink2)).fillTriangle(28, 55, 33, 42, 39, 55).fillTriangle(33, 66, 45, 59, 61, 66);
+      g.fillStyle(hex(P.waterDark)).fillRect(0, 79, W, 17);
+      for (let i = 0; i < 7; i++) {
+        g.fillStyle(hex(P.water2)).fillRect(214 + (i * 7) % 11, 80 + i * 2, 3 + i, 1);
+      }
       // садовая дорожка у пруда: гравий и полоска воды
       g.fillStyle(hex(P.road), 1).fillRect(0, 96, W, 22);
       g.fillStyle(hex(P.meadowDark), 1).fillRect(0, 96, W, 2);
@@ -276,18 +328,6 @@ export class BattleScene extends BaseScene {
       g.fillStyle(hex(P.meadowDark), 1).fillRect(0, 96, W, 1);
       for (let x = 0; x < W; x += 3) g.fillStyle(hex(P.forest), 1).fillRect(x, 97 + ((x * 7) % 5), 1, 1);
     }
-    this.grid = this.add.graphics();
-    this.drawGrid();
-  }
-
-  private drawGrid(): void {
-    const g = this.grid;
-    g.clear();
-    const off = Math.floor(this.gridT) % 16;
-    g.fillStyle(hex(P.ink3), 0.55);
-    for (let x = -16 + off; x < W; x += 16) g.fillRect(x, 0, 1, 96);
-    for (let y = off % 16; y < 96; y += 16) g.fillRect(0, y, W, 1);
-    g.fillStyle(hex(P.red), 0.35).fillRect(22, 0, 1, 96); // поле тетради
   }
 
   // ---------- общий ход боя ----------
@@ -313,6 +353,9 @@ export class BattleScene extends BaseScene {
     return new Promise((res) => {
       const prev = this.mode;
       this.mode = 'dialog';
+      this.boxTw.destroy();
+      this.boxText.setText('');
+      this.advanceHint.setVisible(false);
       this.dialog.show({ name: GUIDE_NAME, portrait: 'portrait_stork', pitch: 0.75 }, lines, () => { this.mode = prev; res(); });
     });
   }
@@ -329,8 +372,13 @@ export class BattleScene extends BaseScene {
     this.clearList();
     return new Promise((res) => {
       this.mode = 'text';
-      this.boxTw.start(str);
-      this.waitResolve = () => { this.waitResolve = undefined; res(); };
+      this.boxTw.start(str, () => this.advanceHint.setVisible(true));
+      this.waitResolve = () => {
+        this.advanceHint.setVisible(false);
+        this.waitResolve = undefined;
+        this.mode = 'busy';
+        res();
+      };
     });
   }
 
@@ -431,6 +479,19 @@ export class BattleScene extends BaseScene {
         const list = this.items.map((id) => ({ label: ITEMS[id].name, desc: ITEMS[id].desc }));
         this.openList(list, (i) => {
           const id = this.items[i];
+          if (id === 'ticket') {
+            if (this.cfg.training || ['scarecrow', 'vane', 'stallion', 'letter', 'rail'].includes(this.enemy.id)) {
+              back(); this.boxTw.start('Хранитель преграждает путь. Сохрани билет для обычного боя.');
+            } else {
+              this.items.splice(i, 1);
+              for (const member of this.members) if (member.plan?.item) this.items.push(member.plan.item);
+              this.items.push(...this.keptUsed);
+              if (Session.save) Storage.save(Session.save);
+              this.ended = true; this.mode = 'busy';
+              this.go('Map');
+            }
+            return;
+          }
           if (ITEMS[id].mercy) {
             this.items.splice(i, 1);
             this.plan({ cmd: 'item', item: id, itemTarget: this.memberIdx });
@@ -543,7 +604,9 @@ export class BattleScene extends BaseScene {
         const a = p.act!;
         this.pose(m, 'act');
         Sfx.act();
-        if (a.check) {
+        if (a.rhythm && !await this.catchBeat()) {
+          await this.say('Удар пришёлся между колёсами. Можно попробовать ещё раз.');
+        } else if (a.check) {
           await this.say(this.enemy.check);
         } else if (a.callStork) {
           await this.callStork(m, a);
@@ -647,6 +710,27 @@ export class BattleScene extends BaseScene {
   private enemyFace(f: 'idle' | 'happy' | 'hurt', ms: number): void {
     this.enemySpr.setFrame(f);
     this.time.delayedCall(ms, () => { if (!this.ended) this.enemySpr.setFrame('idle'); });
+  }
+
+  private async catchBeat(): Promise<boolean> {
+    await this.say('Послушай три удара. Нажми ПРОБЕЛ на четвёртый.');
+    this.mode = 'busy';
+    const beat = 520;
+    const start = this.time.now;
+    const pulse = (i: number) => {
+      Sfx.step();
+      this.boxText.setText(['●  ·  ·  ·', '·  ●  ·  ·', '·  ·  ●  ·', '·  ·  ·  ●'][i]);
+    };
+    pulse(0);
+    for (let i = 1; i < 4; i++) this.time.delayedCall(i * beat, () => pulse(i));
+    let hit = false;
+    this.beatInput = () => {
+      hit = Math.abs(this.time.now - start - beat * 3) <= 210;
+      this.beatInput = undefined;
+    };
+    await this.delay(beat * 3 + 240);
+    this.beatInput = undefined;
+    return hit;
   }
 
   // ---------- УДАР: полоски ----------
@@ -773,13 +857,11 @@ export class BattleScene extends BaseScene {
 
   private async enemyTurn(): Promise<void> {
     this.turn++;
-    // реплика над врагом
+    // Реплика над врагом. Позиция рассчитывается от реальных границ спрайта:
+    // у боссов разная высота, поэтому фиксированный ENEMY_HOME.y давал «плавающее» облако.
     const said = Phaser.Utils.Array.GetRandom(this.enemy.chatter);
-    const bub = this.add.graphics().setDepth(50);
-    const bt = this.text(ENEMY_HOME.x - 38, ENEMY_HOME.y - 72, said, { size: 6, color: P.ink, origin: [1, 0.5] }).setDepth(51);
-    const bw = bt.displayWidth + 8;
-    drawPanel(bub, ENEMY_HOME.x - 34 - bw, ENEMY_HOME.y - 78, bw, 12, P.white, P.white, 1);
-    bub.fillStyle(hex(P.white), 1).fillRect(ENEMY_HOME.x - 34, ENEMY_HOME.y - 72, 4, 2);
+    this.boxTw.destroy();
+    const { bub, bt } = this.enemyBubble(said);
     Sfx.creak();
     this.boxText.setText('');
     await this.delay(1100);
@@ -799,7 +881,7 @@ export class BattleScene extends BaseScene {
     const run = this.runAlong;
     this.runAlong = undefined;
     if (run) this.boxTw.start('Беги рядом! Проскакивай в просветы изгороди — за жеребёнком.');
-    const kind: AttackId = run ? 'gallop' : this.enemy.attacks[(this.turn - 1) % this.enemy.attacks.length];
+    const kind = run ? 'gallop' : this.nextAttack();
     const gentle = !!this.cfg.training && this.turn === 1;
     this.mode = 'dodge';
     this.invuln = 0;
@@ -807,7 +889,6 @@ export class BattleScene extends BaseScene {
     this.turnHits = 0;
     const timers = this.startPattern(kind, gentle);
     await this.delay(gentle ? 5000 : 6500);
-    this.held.delete('slow');
     timers.forEach((t) => t.remove());
     this.mode = 'busy';
     this.wind = 0;
@@ -832,13 +913,54 @@ export class BattleScene extends BaseScene {
     }
   }
 
+  /** Универсальное облако: держится над головой любого врага и не выходит за экран. */
+  private enemyBubble(said: string): { bub: Phaser.GameObjects.Graphics; bt: Phaser.GameObjects.Text } {
+    const speaker = this.enemySpr;
+    const bounds = speaker.getBounds();
+    const [u, v] = this.enemy.voice ?? [0.5, 0.3];
+    const mouth = speaker.getWorldTransformMatrix().transformPoint(
+      ((speaker.flipX ? 1 - u : u) - speaker.originX) * speaker.width,
+      (v - speaker.originY) * speaker.height,
+    );
+    const pad = 4;
+    const bt = this.text(0, 0, said, {
+      size: 6,
+      color: P.ink,
+      wrap: 96,
+      lineSpacing: 0,
+    }).setDepth(51);
+    const bw = Math.min(112, Math.max(42, bt.displayWidth + pad * 2));
+    const bh = Math.max(12, bt.displayHeight + pad * 2);
+    const left = bounds.left > W - bounds.right;
+    const x = Phaser.Math.Clamp(left ? bounds.left - 7 - bw : bounds.right + 7, 4, W - bw - 4);
+    const y = Phaser.Math.Clamp(mouth.y - bh / 2, 4, 116 - bh);
+    bt.setPosition(x + (bw - bt.displayWidth) / 2, y + pad);
+    const bub = this.add.graphics().setDepth(50);
+    drawPanel(bub, x, y, bw, bh, P.white, P.white, 1);
+    const edge = left ? x + bw - 1 : x + 1;
+    const tailY = Phaser.Math.Clamp(mouth.y, y + 4, y + bh - 4);
+    bub.fillStyle(hex(P.white)).fillTriangle(edge, tailY - 3, edge, tailY + 3,
+      left ? bounds.left : bounds.right, mouth.y);
+    return { bub, bt };
+  }
+
   private drawBox(): void {
     const g = this.boxGfx;
     g.clear();
     const x = -BOX.w / 2, y = -BOX.h / 2;
-    g.fillStyle(hex('#000000'), 1).fillRect(x, y, BOX.w, BOX.h);
-    g.fillStyle(hex(P.white), 1).fillRect(x - 1, y - 1, BOX.w + 2, 1).fillRect(x - 1, y + BOX.h, BOX.w + 2, 1)
+    g.fillStyle(hex(P.ink), 1).fillRect(x, y, BOX.w, BOX.h);
+    g.fillStyle(hex(P.moon), 1).fillRect(x - 1, y - 1, BOX.w + 2, 1).fillRect(x - 1, y + BOX.h, BOX.w + 2, 1)
       .fillRect(x - 1, y, 1, BOX.h).fillRect(x + BOX.w, y, 1, BOX.h);
+  }
+
+  private nextAttack(): AttackId {
+    const attacks = this.enemy.attacks;
+    if (this.cfg.training) return attacks[(this.turn - 1) % attacks.length];
+    if (!this.attackDeck.length) {
+      this.attackDeck = attackCycle(attacks, this.lastAttack, Phaser.Utils.Array.Shuffle);
+    }
+    this.lastAttack = this.attackDeck.shift()!;
+    return this.lastAttack;
   }
 
   /**
@@ -861,7 +983,60 @@ export class BattleScene extends BaseScene {
       later(ms, () => t.destroy());
     };
 
+    // Поздние противники простреливают отмеченную строку дважды за ход.
+    if (!this.cfg.training && this.enemy.ground !== 'bridge' && (this.enemy.tier ?? 0) >= 2 && this.turn >= 3 && kind !== 'gallop') {
+      const crossShot = (fromLeft: boolean) => {
+        const y = Math.round(this.spark.y);
+        const edge = fromLeft ? L : R;
+        mark(edge, y, fromLeft ? '>' : '<', 800, P.white);
+        const lane = this.add.graphics().setDepth(41).fillStyle(hex(P.fogLight), 0.55);
+        for (let x = L + 3; x < R - 2; x += 6) lane.fillRect(x, y, 2, 1);
+        this.tele.push(lane);
+        later(800, () => {
+          lane.destroy();
+          const garden = this.enemy.ground === 'garden';
+          this.spawn(garden ? 'b_strike' : 'b_straw', edge + (fromLeft ? -8 : 8), y,
+            { vx: fromLeft ? 65 : -65, w: garden ? 6 : 3, h: garden ? 2 : 7 });
+        });
+      };
+      later(1500, () => crossShot(true));
+      later(4000, () => crossShot(false));
+    }
     switch (kind) {
+      case 'rollingNut':
+        every(920, () => {
+          const right = Math.random() < 0.5;
+          this.spawn('b_nut', right ? R + 5 : L - 5, TOP + 10, { vx: right ? -43 : 43, vy: 12, ay: 90, bounce: true, w: 6, h: 6 });
+        }, true);
+        break;
+      case 'hornWave':
+        every(1350, () => {
+          const y = ry(), x = R + 9;
+          mark(R, y, '♪', 500, P.fogLight);
+          later(500, () => {
+            for (let i = -3; i <= 3; i++) {
+              const a = i * 0.18;
+              this.spawn('b_puff', x, y, { vx: -51 * Math.cos(a), vy: 51 * Math.sin(a), w: 5, h: 4 });
+            }
+          });
+        }, true);
+        break;
+      case 'sleepers':
+        every(1150, () => {
+          const gap = Phaser.Math.Between(0, 3);
+          for (let lane = 0; lane < 4; lane++) if (lane !== gap) {
+            this.spawn('b_sleeper', R + 8, TOP + 8 + lane * 15, { vx: -47, w: 4, h: 12 });
+          }
+        }, true);
+        break;
+      case 'wheelSparks':
+        every(780, () => {
+          const x = rx(); mark(x, BOT - 2, '^', 400, P.gold);
+          later(400, () => {
+            for (const vx of [-23, 0, 23]) this.spawn('fx_sparkle', x, BOT + 3, { vx, vy: -80, ay: 89, w: 3, h: 3 });
+          });
+        }, true);
+        break;
       // ---------- Пугало (тренировка) ----------
       case 'straw':
         every(gentle ? 460 : 320, () => this.spawn('b_straw', rx(), TOP - 14, { vy: gentle ? 42 : Phaser.Math.Between(50, 64), w: 3, h: 7, sway: 1.2 }));
@@ -1027,13 +1202,14 @@ export class BattleScene extends BaseScene {
       case 'leap': { // жеребец перепрыгивает рамку по дуге — то справа, то слева
         let fromRight = true;
         every(1700, () => {
-          const dir = fromRight ? -1 : 1;
+          const right = fromRight;
+          const dir = right ? -1 : 1;
           const y0 = Phaser.Math.Between(BOT - 14, BOT - 4);
           const vy = -Phaser.Math.Between(62, 92);
           mark(fromRight ? R + 8 : L - 8, y0, '!', 550, P.gold);
           later(550, () => {
-            const b = this.spawn('b_leap', fromRight ? R + 18 : L - 18, y0, { vx: dir * 64, vy, ay: 110, w: 14, h: 8 });
-            b.img.setFlipX(!fromRight);
+            const b = this.spawn('b_leap', right ? R + 18 : L - 18, y0, { vx: dir * 64, vy, ay: 110, w: 14, h: 8 });
+            b.img.setFlipX(!right);
             Sfx.whoosh();
           });
           fromRight = !fromRight;
@@ -1044,7 +1220,14 @@ export class BattleScene extends BaseScene {
         const lanes = [0, 1, 2, 3, 4].map((i) => TOP + 7 + i * 12);
         every(1300, () => {
           const free = Phaser.Utils.Array.Shuffle([0, 1, 2, 3, 4]).slice(0, 2);
-          lanes.forEach((y, i) => { if (!free.includes(i)) this.spawn('b_herd', R + 14 + Phaser.Math.Between(0, 10), y, { vx: -76, w: 9, h: 5 }); });
+          lanes.forEach((y, i) => {
+            if (free.includes(i)) return;
+            mark(R - 2, y, '‹', 400, P.fogLight);
+            later(400, () => {
+              this.spawn('b_herd', R + 8, y - 2, { vx: -76, w: 9, h: 6 });
+              this.spawn('b_herd', R + 21, y + 2, { vx: -76, w: 9, h: 6 });
+            });
+          });
         }, true);
         break;
       }
@@ -1120,7 +1303,8 @@ export class BattleScene extends BaseScene {
             for (let x = L + 3; x < R; x += 6) this.spawn('b_strike', x, y, { vy: 22, w: 6, h: 2, harmless: 0.75 });
           } else {
             const x = rx();
-            for (let y = TOP + 3; y < BOT; y += 6) this.spawn('b_strikev', x, y, { vx: Math.random() < 0.5 ? -20 : 20, w: 2, h: 6, harmless: 0.75 });
+            const vx = x < CX ? 20 : -20;
+            for (let y = TOP + 3; y < BOT; y += 6) this.spawn('b_strikev', x, y, { vx, w: 2, h: 6, harmless: 0.75 });
           }
           Sfx.slash();
         }, true);
@@ -1130,8 +1314,15 @@ export class BattleScene extends BaseScene {
         every(900, () => {
           const x = Phaser.Math.Clamp(Math.round(this.spark.x), L + 8, R - 8);
           const y = Phaser.Math.Clamp(Math.round(this.spark.y), TOP + 8, BOT - 8);
-          mark(x, y, '+', 520, P.hurt);
-          later(520, () => { this.spawn('b_stamp', x, y, { w: 11, h: 11, life: 0.45 }); Sfx.hit(); });
+          const target = this.add.graphics().setPosition(x, y).setDepth(41);
+          target.lineStyle(1, hex(P.hurt)).strokeRect(-5.5, -5.5, 11, 11);
+          this.tele.push(target);
+          this.tweens.add({ targets: target, scale: { from: 1.6, to: 1 }, duration: 520 });
+          later(520, () => {
+            target.destroy();
+            this.spawn('b_stamp', x, y, { w: 11, h: 11, life: 0.45 });
+            Sfx.hit();
+          });
         }, true);
         every(1100, () => this.spawn('b_envelope', rx(), TOP - 12, { vy: 46, w: 8, h: 6, sway: 1 }));
         break;
@@ -1172,7 +1363,7 @@ export class BattleScene extends BaseScene {
     if (this.held.has('right')) dx += 1;
     if (this.held.has('up')) dy -= 1;
     if (this.held.has('down')) dy += 1;
-    const sp = slow ? SPARK_SLOW : SPARK_SPEED;
+    const sp = (slow ? SPARK_SLOW : SPARK_SPEED) / (Math.hypot(dx, dy) || 1);
     const L = BOX.x, R = BOX.x + BOX.w, TOP = BOX.y, BOT = BOX.y + BOX.h;
     const nx = Phaser.Math.Clamp(this.spark.x + (dx * sp + this.wind) * dt, L + 4, R - 4);
     const ny = Phaser.Math.Clamp(this.spark.y + dy * sp * dt, TOP + 4, BOT - 4);
@@ -1236,7 +1427,8 @@ export class BattleScene extends BaseScene {
     const t = Phaser.Utils.Array.GetRandom(alive);
     let dmg = Math.max(1, this.enemy.atk + Phaser.Math.Between(0, 2) - t.def);
     if (t.defending) dmg = Math.ceil(dmg / 2);
-    t.hp = this.cfg.training ? Math.max(1, t.hp - dmg) : Math.max(0, t.hp - dmg);
+    dmg = Math.min(dmg, t.hp - (this.cfg.training ? 1 : 0));
+    t.hp -= dmg;
     Sfx.hurt();
     this.cameras.main.shake(120, 0.004);
     this.pose(t, 'hurt');
@@ -1410,6 +1602,7 @@ export class BattleScene extends BaseScene {
   // ---------- ввод ----------
 
   private onDown(a: Action, e: KeyboardEvent): void {
+    if (a === 'confirm' && !e.repeat && this.beatInput) { this.beatInput(); return; }
     if (a === 'up' || a === 'down' || a === 'left' || a === 'right' || a === 'slow') this.held.add(a);
     switch (this.mode) {
       case 'dialog':
@@ -1451,8 +1644,6 @@ export class BattleScene extends BaseScene {
 
   update(_t: number, dms: number): void {
     const dt = Math.min(dms, 50) / 1000;
-    this.gridT += dt * 6;
-    this.drawGrid();
     if (this.mode === 'bar') this.updateBars(dt);
     if (this.mode === 'dodge') this.updateDodge(dt);
   }

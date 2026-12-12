@@ -1,4 +1,5 @@
 import { P, rgb } from './palette';
+import { moonWash, windowGlow } from './nightLight';
 import { makeCanvas, px, fill, line, disc, hash, fillPoly, pointInPoly } from './pixels';
 import { LOCATIONS } from '../data/locations';
 
@@ -182,6 +183,9 @@ export function drawMapColor(): HTMLCanvasElement {
     });
   }
 
+  moonWash(ctx);
+  windowGlow(ctx, 205, 42, 9);
+  for (const x of [201, 204, 207]) px(ctx, x, 42, P.gold);
   // тропа между точками
   const path = LOCATIONS.map((l) => [l.x, l.y]);
   samplePolyline(path, 3).forEach(([x, y]) => px(ctx, x, y, P.paper));

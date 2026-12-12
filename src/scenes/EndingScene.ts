@@ -21,6 +21,7 @@ export class EndingScene extends BaseScene {
 
     const e = ENDINGS[kind];
     this.setup(kind === 'good' ? P.ink2 : '#000000');
+    this.nightBackdrop('title_bg', kind === 'good' ? 0.52 : 0.18);
     this.text(W / 2, 20, kind === 'good' ? 'ХОРОШИЙ КОНЕЦ' : 'ПЛОХОЙ КОНЕЦ', { size: 6, color: kind === 'good' ? P.gold : P.red, origin: [0.5, 0] });
     this.text(W / 2, 32, e.title, { size: 14, color: P.white, origin: [0.5, 0] });
     const body = this.text(24, 64, '', { size: 7, wrap: W - 48, lineSpacing: 3 });

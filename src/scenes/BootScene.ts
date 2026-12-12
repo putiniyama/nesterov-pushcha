@@ -1,5 +1,8 @@
 import Phaser from 'phaser';
 import { PixelGrid } from '../art/pixels';
+import { detailTerrain } from '../art/detailTerrain';
+import { bridgeView, bridgeActor } from '../art/bridge';
+import { ACTOR_DENSITY, paintActor } from '../art/actorArt';
 import { DIRS, WALK_FRAMES, HERO_W, HERO_H, nikaFrame, storkFrame, STORK_W, STORK_H, lockedHero, nikaPortrait, storkPortrait } from '../art/characters';
 import { drawTitleBg, drawIntroSlide, INTRO_SLIDES, drawFogStrip } from '../art/scenes';
 import { drawMapColor } from '../art/map';
@@ -23,13 +26,24 @@ import { Session, Storage } from '../state/storage';
 export class BootScene extends Phaser.Scene {
   constructor() { super('Boot'); }
 
+  preload(): void {
+    this.load.image('night_ponds_hd', import.meta.env.BASE_URL + 'art/night-ponds.png');
+    for (const key of ['battle_views', 'party_portraits', 'keeper_portraits']) {
+      this.load.image(key, import.meta.env.BASE_URL + 'art/' + key + '.png');
+    }
+  }
+
   create(): void {
+    this.splitArt('battle_views', ['forest', 'roof', 'paddock'], 1);
+    this.splitArt('party_portraits', ['portrait_nika', 'portrait_nika_surprised', 'portrait_stork'], 3);
+    this.splitArt('keeper_portraits', ['scarecrow', 'vane', 'stallion', 'letter'], 2);
     // Ника: 4 направления × 5 кадров
     const nika: { name: string; grid: PixelGrid }[] = [];
     for (const d of DIRS) for (let f = 0; f < WALK_FRAMES; f++) nika.push({ name: `${d}${f}`, grid: nikaFrame(d, f) });
     this.sheet('nika', nika, HERO_W, HERO_H);
 
-    this.sheet('stork', (['idle', 'idle2', 'fly1', 'fly2'] as const).map((n) => ({ name: n, grid: storkFrame(n) })), STORK_W, STORK_H);
+    this.sheet('stork', (['idle', 'idle2', 'step1', 'step2', 'fly1', 'fly2'] as const).map((n) => ({ name: n, grid: storkFrame(n) })), STORK_W, STORK_H);
+    this.anims.create({ key: 'stork-walk', frames: ['step1', 'idle', 'step2', 'idle'].map(frame => ({ key: 'stork', frame })), frameRate: 8, repeat: -1 });
 
     for (const k of ['tracker', 'musician', 'master'] as const) this.sheet(`locked_${k}`, [{ name: 'down0', grid: lockedHero(k) }], HERO_W, HERO_H);
 
@@ -48,6 +62,12 @@ export class BootScene extends Phaser.Scene {
     this.sheet('storkb', STORK_POSES.map((n) => ({ name: n, grid: storkPose(n) })), STORK_BW, STORK_BH);
     this.sheet('scarecrow', (['idle', 'happy', 'hurt'] as const).map((n) => ({ name: n, grid: scarecrow(n) })), SCARE_W, SCARE_H);
     this.single('spark', sparkGrid());
+    this.textures.addCanvas('bridge_view', bridgeView());
+    this.single('b_nut', new PixelGrid(7, 7).rect(1, 0, 5, 7, P.metal).rect(0, 1, 7, 5, P.metalLight).rect(2, 2, 3, 3, P.ink));
+    this.single('b_sleeper', new PixelGrid(5, 13).rect(0, 0, 5, 13, P.wood).rect(0, 0, 1, 13, P.strawDark).set(2, 2, P.metalLight).set(2, 10, P.metalLight));
+    for (const id of ['nut', 'horn', 'rail']) {
+      this.sheet(id, FACES.map(name => ({ name, grid: bridgeActor(id, name) })), 40, 42);
+    }
     this.single('b_straw', strawBullet());
     this.single('b_seed', seedBullet());
     this.single('b_hat', hatBullet());
@@ -71,17 +91,17 @@ export class BootScene extends Phaser.Scene {
     for (const [k, fn] of bullets) this.single(k, fn());
 
     // Опушка
-    this.textures.addCanvas('op_ground', drawOpushka());
+    this.textures.addCanvas('op_ground', detailTerrain(drawOpushka()));
     const op: [string, () => PixelGrid][] = [['op_tree', treeGrid], ['op_pine', pineGrid], ['op_bush', bushGrid], ['op_stump', stumpGrid], ['op_rock', rockGrid], ['op_log', logGrid], ['op_sign', signGrid], ['op_signpost', signpostGrid], ['op_pumpkin', pumpkinGrid]];
     for (const [k, f] of op) this.single(k, f());
     // Водонапорная башня
-    this.textures.addCanvas('tw_ground', drawTower());
+    this.textures.addCanvas('tw_ground', detailTerrain(drawTower()));
     for (const [k, r] of Object.entries(GAPS)) this.textures.addCanvas(`tw_${k}`, drawStepsCanvas(r[2], r[3]));
     const tw: [string, () => PixelGrid][] = [['tw_bench', benchGrid], ['tw_toolbox', toolboxGrid], ['tw_lamp', lampGrid], ['tw_branch', branchGrid], ['tw_oil', oilGrid], ['tw_nest', () => nestGrid('color')], ['tw_nest_sketch', () => nestGrid('sketch')], ['tw_nest_broken', () => nestGrid('broken')]];
     for (const [k, fn] of tw) this.single(k, fn());
 
     // Ясная Поляна
-    this.textures.addCanvas('py_ground', drawPolyana());
+    this.textures.addCanvas('py_ground', detailTerrain(drawPolyana()));
     this.textures.addCanvas('py_fence', fenceCanvas(PADDOCK.w));
     this.single('py_horse_sketch', horseGrid(SKETCH));
     COATS.forEach((c, i) => this.single(`py_horse${i}`, horseGrid(c)));
@@ -98,7 +118,7 @@ export class BootScene extends Phaser.Scene {
     for (const [k, fn] of pyb) this.single(k, fn());
 
     // Чистые Пруды
-    this.textures.addCanvas('pd_ground', drawPonds());
+    this.textures.addCanvas('pd_ground', detailTerrain(drawPonds()));
     const pd: [string, () => PixelGrid][] = [['pd_gazebo', gazeboGrid], ['pd_mailbox', mailboxGrid], ['pd_blossom', blossomGrid], ['pd_maple', mapleGrid], ['pd_bench', frostBenchGrid], ['pd_scrap', scrapGrid]];
     for (const [k, fn] of pd) this.single(k, fn());
     this.sheet('typo', FACES.map((n) => ({ name: n, grid: typoGrid(n) })), TYPO_W, TYPO_H);
@@ -139,19 +159,50 @@ export class BootScene extends Phaser.Scene {
 
   private sheet(key: string, frames: { name: string; grid: PixelGrid }[], fw: number, fh: number): void {
     const c = document.createElement('canvas');
-    c.width = fw * frames.length;
-    c.height = fh;
+    const density = ACTOR_DENSITY;
+    c.width = fw * frames.length * density;
+    c.height = fh * density;
     const ctx = c.getContext('2d')!;
-    frames.forEach((f, i) => f.grid.drawTo(ctx, i * fw, 0));
+    frames.forEach((f, i) => ctx.drawImage(paintActor(f.grid, key, f.name), i * fw * density, 0));
     const tex = this.textures.addCanvas(key, c)!;
-    frames.forEach((f, i) => tex.add(f.name, 0, i * fw, 0, fw, fh));
+    tex.source[0].resolution = density;
+    frames.forEach((f, i) => {
+      const frame = tex.add(f.name, 0, i * fw * density, 0, fw * density, fh * density)!;
+      frame.setTrim(fw, fh, 0, 0, fw, fh);
+    });
   }
 
   private single(key: string, g: PixelGrid): void {
+    if (key.startsWith('py_horse')) {
+      const texture = this.textures.addCanvas(key, paintActor(g, key))!;
+      texture.source[0].resolution = ACTOR_DENSITY;
+      texture.get().setTrim(g.w, g.h, 0, 0, g.w, g.h);
+      return;
+    }
     const c = document.createElement('canvas');
     c.width = g.w;
     c.height = g.h;
     g.drawTo(c.getContext('2d')!, 0, 0);
-    this.textures.addCanvas(key, c);
+    const tex = this.textures.addCanvas(key, detailTerrain(c))!;
+    tex.source[0].resolution = 2;
+    tex.get().setTrim(g.w, g.h, 0, 0, g.w, g.h);
+  }
+
+  private splitArt(key: string, names: string[], columns: number): void {
+    if (!this.textures.exists(key)) return;
+    const texture = this.textures.get(key);
+    const { width, height } = texture.getSourceImage();
+    const rows = Math.ceil(names.length / columns);
+    names.forEach((name, i) => {
+      const x = Math.round(i % columns * width / columns);
+      const y = Math.round(Math.floor(i / columns) * height / rows);
+      texture.add(name, 0, x, y, Math.floor(width / columns), Math.floor(height / rows));
+      if (key === 'battle_views') {
+        const h = Math.floor(height / rows) - 4;
+        const w = Math.round(h * 320 / 118);
+        const inset = name === 'roof' ? 0.1 : name === 'paddock' ? 0.22 : 0.5;
+        texture.add(name + '_arena', 0, Math.round((width - w) * inset), y + 2, w, h);
+      }
+    });
   }
 }

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { W, H, ZOOM } from './config';
+import { FRAME_WIDTH, FRAME_HEIGHT } from './config';
 import { BootScene } from './scenes/BootScene';
 import { TitleScene } from './scenes/TitleScene';
 import { IntroScene } from './scenes/IntroScene';
@@ -14,6 +14,8 @@ import { BattleScene } from './scenes/BattleScene';
 import { TowerScene } from './scenes/TowerScene';
 import { PolyanaScene } from './scenes/PolyanaScene';
 import { PondsScene } from './scenes/PondsScene';
+import { BridgeScene } from './scenes/BridgeScene';
+import { setupDisplaySettings } from './ui/displaySettings';
 
 // Прокрутку страницы пробелом и стрелками гасит сам Phaser — см. GAME_CAPTURE в BaseScene.
 // Свой обработчик с preventDefault здесь вешать нельзя: он срабатывает раньше Phaser,
@@ -35,14 +37,14 @@ async function start(): Promise<void> {
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'game',
-    width: W * ZOOM,
-    height: H * ZOOM,
+    width: FRAME_WIDTH,
+    height: FRAME_HEIGHT,
     backgroundColor: '#000000',
     pixelArt: true,
     roundPixels: true,
     audio: { noAudio: true }, // звуки синтезируем сами (src/ui/sfx.ts)
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-    scene: [BootScene, TitleScene, IntroScene, QuestionScene, SelectScene, DetailScene, MapScene, LocationIntroScene, LocationStubScene, OpushkaScene, TowerScene, PolyanaScene, PondsScene, BattleScene, EndingScene],
+    scene: [BootScene, TitleScene, IntroScene, QuestionScene, SelectScene, DetailScene, MapScene, LocationIntroScene, LocationStubScene, OpushkaScene, TowerScene, PolyanaScene, PondsScene, BridgeScene, BattleScene, EndingScene],
   });
 
   // Доступ к игре из консоли браузера: удобно отлаживать и прогонять сцены.
@@ -50,4 +52,5 @@ async function start(): Promise<void> {
   if (import.meta.env.DEV) (window as Window & { game?: Phaser.Game }).game = game;
 }
 
+setupDisplaySettings();
 void start();

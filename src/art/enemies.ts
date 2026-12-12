@@ -35,6 +35,10 @@ export function vane(face: Face): PixelGrid {
   g.rect(6, 43, 3, 4, P.rust);
   g.rect(40, 43, 3, 4, P.rust);
   g.rect(23, 50, 3, 2, P.rust);
+  // Кованая распорка и латунные заклёпки на оси флюгера.
+  seg(g, 14, 46, 23, 54, P.metalDark);
+  seg(g, 34, 46, 26, 54, P.metalDark);
+  g.set(15, 46, P.metalLight).set(33, 46, P.metalLight).set(24, 45, P.gold);
 
   // стрелка
   g.rect(5, 26, 38, 2, P.metalDark);

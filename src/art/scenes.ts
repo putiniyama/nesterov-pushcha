@@ -34,8 +34,10 @@ export function drawTitleBg(): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(320, 180);
   sky(ctx, 320, 120, [P.night, P.night, P.night2, P.sky1, P.sky2]);
   for (let i = 0; i < 70; i++) px(ctx, Math.floor(hash(i, 1, 21) * 320), Math.floor(hash(i, 2, 21) * 90), hash(i, 3, 21) > 0.7 ? P.white : P.fogLight);
-  disc(ctx, 252, 34, 9, P.moon);
-  disc(ctx, 255, 31, 7, P.night); // серп
+  disc(ctx, 252, 34, 12, P.sky1);
+  disc(ctx, 252, 34, 10, P.moon);
+  fill(ctx, 246, 32, 4, 2, P.fogLight);
+  fill(ctx, 254, 38, 3, 1, P.fogLight);
   // озеро
   fill(ctx, 0, 120, 320, 60, P.waterDark);
   for (let y = 122; y < 180; y += 3)

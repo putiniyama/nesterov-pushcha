@@ -1,4 +1,5 @@
 import { P } from './palette';
+import { moonWash } from './nightLight';
 import { PixelGrid, makeCanvas, px, fill, disc, hash } from './pixels';
 
 // Локация 1 «Опушка»: широкая поляна у кромки леса, огород с пугалом,
@@ -145,6 +146,12 @@ export function drawOpushka(): HTMLCanvasElement {
     const h = hash(x, 1, 11);
     fill(ctx, x + 2, 26, 2, 14 + Math.floor(h * 6), P.woodDark);
   }
+  for (let x = 18; x < OP_W; x += 67) {
+    const foot = 47 + Math.floor(hash(x, 6, 19) * 5);
+    fill(ctx, x, 23, 3, foot - 23, P.fog);
+    fill(ctx, x, 23, 1, foot - 23, P.paperDark);
+    for (let y = 26; y < foot; y += 5) fill(ctx, x + y % 2, y, 2, 1, P.pencil);
+  }
   for (const [row, r, col] of [[10, 9, P.forest3], [22, 8, P.forest], [32, 7, P.forest2]] as const)
     for (let x = -6; x < OP_W + 10; x += 9) {
       const j = hash(x, row, 12);
@@ -162,6 +169,16 @@ export function drawOpushka(): HTMLCanvasElement {
     for (let x = 930; x < OP_W; x++)
       if (hash(x, y, 17) < (x - 930) / 34) px(ctx, x, y, (x + y) % 2 ? P.forest3 : P.meadowDark);
 
+  moonWash(ctx);
+  // Свет сквозь просветы в кронах ложится на опушку узкими полосами.
+  ctx.save();
+  ctx.globalAlpha = 0.13;
+  for (let x = 28; x < OP_W; x += 87) {
+    for (let y = 33; y < 62; y += 2) {
+      fill(ctx, x - Math.floor((y - 33) / 2), y, 4 + Math.floor((y - 33) / 4), 1, P.moon);
+    }
+  }
+  ctx.restore();
   // кусты по нижнему краю
   for (let x = -4; x < OP_W + 6; x += 8) {
     disc(ctx, x + Math.floor(hash(x, 2, 18) * 4), 174, 7, P.forest);
