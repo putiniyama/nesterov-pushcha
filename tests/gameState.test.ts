@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  newGame, newMeta, completeLocation, completeEncounter, growPower, GUIDE_RETURNS_AFTER, nextGuideEvent, applyGuideEvent, isBadRoute, finishRun,
+  newGame, newMeta, completeLocation, completeEncounter, growPower, GUIDE_RETURNS_AFTER, nextGuideEvent, applyGuideEvent, isBadRoute, isTrueRoute, finishRun,
 } from '../src/state/GameState';
 
 function playEvents(s: ReturnType<typeof newGame>) {
@@ -120,4 +120,16 @@ test('сила Ники растёт на 1–2% за развеянного в�
   assert.equal(growPower(s, () => 0.1), 1);
   assert.equal(growPower(s, () => 0.9), 2);
   assert.equal(s.power, 3);
+});
+
+test('истинный путь: все места пройдены и ни один враг не развеян', () => {
+  const s = newGame('nika', newMeta());
+  assert.equal(isTrueRoute(s), false);
+  for (let i = 0; i < 9; i++) completeLocation(s, i, i === 0 ? 'calm' : 'spare');
+  assert.equal(isTrueRoute(s), true);
+
+  const sWithErasedFoe = newGame('nika', newMeta());
+  completeEncounter(sWithErasedFoe, 'erase');
+  for (let i = 0; i < 9; i++) completeLocation(sWithErasedFoe, i, i === 0 ? 'calm' : 'spare');
+  assert.equal(isTrueRoute(sWithErasedFoe), false);
 });

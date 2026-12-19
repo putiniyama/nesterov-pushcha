@@ -154,8 +154,8 @@ export class PolyanaScene extends BaseScene {
       this.busy = true;
       this.time.delayedCall(450, () => this.afterBattle(this.ret!));
     } else if (!this.flag('polyana_hello')) {
+      this.busy = true;
       this.time.delayedCall(600, () => {
-        this.busy = true;
         this.say(this.pick(POLYANA.hello), () => { setFlag(s, 'polyana_hello'); this.save(); this.busy = false; });
       });
     }

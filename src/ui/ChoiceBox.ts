@@ -13,11 +13,12 @@ export class ChoiceBox {
   private options: string[] = [];
   private sel = 0;
   private onPick?: (i: number) => void;
+  private onCancel?: () => void;
 
   constructor(private scene: BaseScene, private fixed = false) {}
 
   /** w — ширина окна (по умолчанию узкое, для «Да / Нет»). */
-  show(options: string[], onPick: (i: number) => void, w = 92, title = ''): void {
+  show(options: string[], onPick: (i: number) => void, w = 92, title = '', onCancel?: () => void): void {
     this.close();
     const s = this.scene;
     const header = title ? 13 : 0;
@@ -38,6 +39,7 @@ export class ChoiceBox {
     this.options = options;
     this.sel = 0;
     this.onPick = onPick;
+    this.onCancel = onCancel;
     this.active = true;
     this.refresh();
   }
@@ -62,6 +64,11 @@ export class ChoiceBox {
       Sfx.confirm();
       this.close();
       pick?.(i);
+    } else if (a === 'cancel' && this.onCancel) {
+      const cancel = this.onCancel;
+      Sfx.cancel();
+      this.close();
+      cancel();
     }
     return true;
   }
@@ -72,5 +79,6 @@ export class ChoiceBox {
     this.texts = [];
     this.active = false;
     this.onPick = undefined;
+    this.onCancel = undefined;
   }
 }

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { PixelGrid } from '../art/pixels';
 import { detailTerrain } from '../art/detailTerrain';
 import { bridgeView, bridgeActor } from '../art/bridge';
+import { krasView, romView, lakeView, heightsView, lateActor, glassBullet, bubbleBullet, antlerBullet, rulerBullet } from '../art/lateLocations';
 import { ACTOR_DENSITY, paintActor } from '../art/actorArt';
 import { DIRS, WALK_FRAMES, HERO_W, HERO_H, nikaFrame, storkFrame, STORK_W, STORK_H, lockedHero, nikaPortrait, storkPortrait } from '../art/characters';
 import { drawTitleBg, drawIntroSlide, INTRO_SLIDES, drawFogStrip } from '../art/scenes';
@@ -78,6 +79,22 @@ export class BootScene extends Phaser.Scene {
     this.single('item_feather', itemIcon('feather'));
     this.single('item_horseshoe', itemIcon('horseshoe'));
     this.single('item_stamp', itemIcon('stamp'));
+    this.single('item_loupe', itemIcon('loupe'));
+    this.single('item_horn', itemIcon('horn'));
+    this.single('item_page', itemIcon('page'));
+
+    // локации 6–9: панорамы, враги и снаряды
+    this.textures.addCanvas('kras_view', krasView());
+    this.textures.addCanvas('rom_view', romView());
+    this.textures.addCanvas('lake_view', lakeView());
+    this.textures.addCanvas('heights_view', heightsView());
+    for (const id of ['moth', 'photo', 'showcase', 'wolf', 'hunter', 'deer', 'wave', 'reed', 'catfish', 'surveyor']) {
+      this.sheet(id, FACES.map((name) => ({ name, grid: lateActor(id, name) })), 40, 42);
+    }
+    this.single('b_glass', glassBullet());
+    this.single('b_bubble', bubbleBullet());
+    this.single('b_antler', antlerBullet());
+    this.single('b_ruler', rulerBullet());
 
     // враги и снаряды водонапорной башни
     this.sheet('vane', FACES.map((n) => ({ name: n, grid: vane(n) })), VANE_W, VANE_H);

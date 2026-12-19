@@ -144,6 +144,11 @@ export function isGameFinished(s: SaveData): boolean {
   return s.completed[LAST_LOCATION] !== null;
 }
 
+/** Истинная концовка («Путь Чистого листа»): все места пройдены и ни один враг не развеян. */
+export function isTrueRoute(s: SaveData): boolean {
+  return isGameFinished(s) && !isBadRoute(s) && s.emptiness === 0 && s.erasedKeepers === 0;
+}
+
 /** Какую сцену с гидом показать сейчас (или null). Порядок важен: плохой путь — сразу. */
 export function nextGuideEvent(s: SaveData): GuideEvent | null {
   if (!s.guide.present) return null;

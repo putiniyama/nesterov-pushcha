@@ -7,6 +7,7 @@ import { Typewriter } from '../ui/Typewriter';
 import { Sfx } from '../ui/sfx';
 import { Session, Storage, Slots } from '../state/storage';
 import { SlotMenu } from '../ui/SlotMenu';
+import { ChoiceBox } from '../ui/ChoiceBox';
 import { newMeta } from '../state/GameState';
 
 /** Кадр 1: название появляется анимацией, потом приветствие и меню. */
@@ -19,6 +20,7 @@ export class TitleScene extends BaseScene {
   private greetTw?: Typewriter;
   private greet?: Phaser.GameObjects.Text;
   private slots!: SlotMenu;
+  private confirmReset!: ChoiceBox;
   private introObjs: { obj: Phaser.GameObjects.Text; y: number; breathe: boolean }[] = [];
 
   constructor() { super('Title'); }
@@ -30,6 +32,7 @@ export class TitleScene extends BaseScene {
     this.introObjs = [];
     this.nightBackdrop('title_bg', 0.92);
     this.slots = new SlotMenu(this);
+    this.confirmReset = new ChoiceBox(this);
     this.fog('fog_dark', 112, 0.55, 26000);
     this.fog('fog_light', 124, 0.45, 18000);
     this.storkFlyBy();
@@ -59,15 +62,24 @@ export class TitleScene extends BaseScene {
     this.greetTw = new Typewriter(this, greet, 1.2);
     this.time.delayedCall(300 + letters.length * 70 + 700, () => this.greetTw!.start(GREETING, () => this.showPress()));
 
-    this.text(W - 4, H - 3, 'прототип 0.1', { size: 5, color: P.pencil, origin: [1, 1] });
+    this.text(W - 4, H - 3, 'версия 1.0', { size: 5, color: P.pencil, origin: [1, 1] });
+    this.input.on('pointerdown', () => {
+      if (this.slots.active || this.confirmReset.active) return;
+      if (this.stage === 'intro' || this.stage === 'press') this.handle('confirm');
+    });
     this.onKey((a, e) => {
-      // R — полный сброс (удобно проверять первое и повторное прохождение)
-      if (e.code === 'KeyR' && this.stage === 'menu') {
-        Storage.resetAll();
-        Session.meta = newMeta();
-        Session.save = null;
-        Sfx.cancel();
-        this.scene.restart();
+      if (this.confirmReset.handle(a)) return;
+      // R — полный сброс (с подтверждением, чтобы не стереть прогресс случайно)
+      if (e.code === 'KeyR' && this.stage === 'menu' && !this.slots.active && !e.repeat) {
+        Sfx.move();
+        this.confirmReset.show(['Нет, оставить', 'Да, сбросить всё'], (i) => {
+          if (i !== 1) return;
+          Storage.resetAll();
+          Session.meta = newMeta();
+          Session.save = null;
+          Sfx.cancel();
+          this.scene.restart();
+        }, 124, 'Сбросить прогресс?', () => {});
         return;
       }
       this.handle(a);
@@ -101,7 +113,23 @@ export class TitleScene extends BaseScene {
     this.menu.push({ label: 'Новая игра', act: () => { Session.save = null; this.go('Intro'); } });
     const band = this.add.graphics();
     band.fillStyle(0x0f1424, 0.75).fillRect(W / 2 - 60, 120, 120, 8 + this.menu.length * 12);
-    this.menuTexts = this.menu.map((m, i) => this.text(W / 2, 124 + i * 12, m.label, { size: 8, origin: [0.5, 0], shadow: P.ink }));
+    this.menuTexts = this.menu.map((m, i) => {
+      const t = this.text(W / 2, 124 + i * 12, m.label, { size: 8, origin: [0.5, 0], shadow: P.ink });
+      const z = this.add.zone(W / 2 - 58, 122 + i * 12, 116, 12).setOrigin(0).setInteractive({ useHandCursor: true });
+      z.on('pointerover', () => {
+        if (this.slots.active || this.confirmReset.active || this.sel === i) return;
+        this.sel = i;
+        Sfx.move();
+        this.refreshMenu();
+      });
+      z.on('pointerdown', () => {
+        if (this.slots.active || this.confirmReset.active) return;
+        this.sel = i;
+        Sfx.confirm();
+        this.menu[i].act();
+      });
+      return t;
+    });
     const hint = Session.meta.runsCompleted > 0
       ? `Пройдено раз: ${Session.meta.runsCompleted} · R — сбросить всё`
       : 'R — сбросить прогресс';

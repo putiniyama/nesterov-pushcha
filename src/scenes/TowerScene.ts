@@ -145,8 +145,8 @@ export class TowerScene extends BaseScene {
       this.busy = true;
       this.time.delayedCall(450, () => this.afterBattle(this.ret!));
     } else if (!hasFlag(s, 'tower_hello')) {
+      this.busy = true;
       this.time.delayedCall(600, () => {
-        this.busy = true;
         this.say(this.pick(TOWER.hello), () => { setFlag(s, 'tower_hello'); this.save(); this.busy = false; });
       });
     }

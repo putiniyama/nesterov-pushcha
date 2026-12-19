@@ -41,8 +41,23 @@ export class SlotMenu {
       title: s.text(x + 10, y + 24 + i * 30, '', { size: 7 }).setDepth(201),
       info: s.text(x + 18, y + 34 + i * 30, describe(sl), { size: 5, color: P.fogLight }).setDepth(201),
     }));
+    const zones = this.slots.map((_, i) => {
+      const z = s.add.zone(x + 6, y + 22 + i * 30, w - 12, 26).setOrigin(0).setDepth(202).setInteractive({ useHandCursor: true });
+      z.on('pointerover', () => {
+        if (!this.active || this.confirming || this.sel === i) return;
+        this.sel = i;
+        Sfx.move();
+        this.refresh();
+      });
+      z.on('pointerdown', () => {
+        if (!this.active) return;
+        this.sel = i;
+        this.handle('confirm');
+      });
+      return z;
+    });
     this.footer = s.text(W / 2, y + h - 10, '', { size: 5, color: P.pencil, origin: [0.5, 0] }).setDepth(201);
-    this.objs = [g, head, this.footer, ...this.rows.flatMap((r) => [r.title, r.info])];
+    this.objs = [g, head, this.footer, ...zones, ...this.rows.flatMap((r) => [r.title, r.info])];
     this.active = true;
     this.refresh();
   }

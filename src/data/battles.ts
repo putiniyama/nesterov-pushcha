@@ -13,7 +13,11 @@ export type AttackId =
   | 'gallop' // «Пробежаться рядом»: особый ход, его не выбирает враг
   | 'letters' | 'misprint' // опечатка
   | 'drift' | 'ellipsis' // тихая строка
-  | 'envelopes' | 'strike' | 'stamps'; // неотправленное письмо
+  | 'envelopes' | 'strike' | 'stamps' // неотправленное письмо
+  | 'mothSwarm' | 'dustFall' | 'flashBeam' | 'photoFrame' | 'shelfDrop' | 'glassGlare' // краснолесье
+  | 'fogClaw' | 'darkProwl' | 'lanternSweep' | 'compassShot' | 'antlerArc' | 'forestMist' // роминтенская пуща
+  | 'tideRoll' | 'bubbleRise' | 'reedSway' | 'mistDrift' | 'whirlpool' // виштынецкое озеро
+  | 'rulerGrid' | 'eraserSweep' | 'mapMemory'; // виштынецкая возвышенность
 
 export interface ActInfo {
   rhythm?: boolean;
@@ -86,8 +90,10 @@ export interface EnemyInfo {
   music?: string;
   /** Что остаётся на месте развеянного врага (текстура). */
   remains?: string;
-  /** Земля под ногами: поляна, настил на крыше или садовая дорожка. */
-  ground?: 'meadow' | 'roof' | 'garden' | 'bridge';
+  /** Земля под ногами. */
+  ground?: 'meadow' | 'roof' | 'garden' | 'bridge' | 'museum' | 'forest' | 'lake' | 'heights';
+  /** Это Хранитель (босс или тренировочное пугало): билет из такого боя не выпускает. */
+  keeper?: boolean;
   /**
    * Сложность (номер локации): снаряды быстрее на 10% и чаще на 7% за каждую ступень.
    * Опушка — 0, Башня — 1, Поляна — 2, Пруды — 3...
@@ -98,10 +104,11 @@ export interface EnemyInfo {
 export const ENEMIES: Record<string, EnemyInfo> = {
   nut: {
     id: 'nut', name: 'Сбежавшая гайка', acc: 'гайку', sprite: 'nut', voice: [.5, .67],
-    hp: 55, atk: 8, def: 2, tier: 3, ground: 'bridge', debris: 'b_rust',
+    hp: 55, atk: 8, def: 2, tier: 4, ground: 'bridge', debris: 'b_rust',
     intro: 'Из-под шпалы выкатывается гайка. Кружит на месте: резьба потерялась!',
-    check: 'На одном боку гайки блестит свежая царапина.',
+    check: 'СБЕЖАВШАЯ ГАЙКА — АТК 8, ЗАЩ 2. Блёклая. На одном боку блестит свежая царапина.',
     acts: [
+      { name: 'Осмотреть', who: 'nika', mercy: 0, repeatMercy: 0, lines: [], check: true },
       { name: 'Подставить ладонь', who: 'nika', mercy: 50, repeatMercy: 15, lines: ['Ника ловит гайку в рукавицу. Та впервые перестаёт дрожать.'] },
       { name: 'Найти резьбу', who: 'nika', mercy: 50, repeatMercy: 15, lines: ['На старом болте как раз шесть свободных витков.'], happy: true },
     ],
@@ -110,10 +117,11 @@ export const ENEMIES: Record<string, EnemyInfo> = {
   },
   horn: {
     id: 'horn', name: 'Эхо гудка', acc: 'эхо', sprite: 'horn', voice: [.73, .59],
-    hp: 60, atk: 8, def: 1, tier: 3, ground: 'bridge', debris: 'b_puff',
+    hp: 60, atk: 8, def: 1, tier: 4, ground: 'bridge', debris: 'b_puff',
     intro: 'С другого берега вернулся гудок. Теперь он ищет, кто его позвал.',
-    check: 'Эхо слушает промежутки между звуками.',
+    check: 'ЭХО ГУДКА — АТК 8, ЗАЩ 1. Блёклое. Слушает промежутки между звуками.',
     acts: [
+      { name: 'Осмотреть', who: 'nika', mercy: 0, repeatMercy: 0, lines: [], check: true },
       { name: 'Ответить тихо', who: 'nika', mercy: 55, repeatMercy: 15, lines: ['Ника гудит в кулак. Над рекой звучат уже два голоса.'] },
       { name: 'Выдержать паузу', who: 'nika', mercy: 45, repeatMercy: 15, lines: ['В тишине эхо слышит плеск воды и находит дорогу домой.'], happy: true },
     ],
@@ -122,10 +130,11 @@ export const ENEMIES: Record<string, EnemyInfo> = {
   },
   rail: {
     id: 'rail', name: 'Клёпаный рельс', acc: 'Клёпаный рельс', sprite: 'rail', voice: [.48, .53],
-    hp: 96, atk: 9, def: 2, tier: 3, ground: 'bridge', debris: 'b_rust',
+    hp: 96, atk: 9, def: 2, tier: 4, ground: 'bridge', debris: 'b_rust', music: 'boss', keeper: true,
     intro: '«С пути!» Клёпаный рельс всё ещё ждёт последний поезд.',
-    check: 'Внутри у Хранителя стучат три колеса. Четвёртого он ждёт.',
+    check: 'КЛЁПАНЫЙ РЕЛЬС — АТК 9, ЗАЩ 2. Хранитель Моста. Внутри стучат три колеса. Четвёртого он ждёт.',
     acts: [
+      { name: 'Осмотреть', who: 'nika', mercy: 0, repeatMercy: 0, lines: [], check: true },
       { name: 'Послушать рельс', who: 'nika', mercy: 35, repeatMercy: 10, lines: ['Ника прикладывает ухо к металлу. Тук, тук, тук… пауза.'] },
       { name: 'Простучать ритм', who: 'nika', mercy: 40, repeatMercy: 15, rhythm: true, lines: ['Под мостом отзывается четвёртое колесо.'] },
       { name: 'Объявить поезд', who: 'nika', mercy: 35, repeatMercy: 10, lines: ['«Поезд на Краснолесье, первый путь!» Хранитель опускает сигнальный флажок.'], happy: true },
@@ -138,6 +147,7 @@ export const ENEMIES: Record<string, EnemyInfo> = {
     id: 'scarecrow',
     voice: [.51, .35],
     name: 'Пугало',
+    keeper: true,
     remains: 'hay_pile',
     eraseText: 'Пугало рассыпалось. Осталась кучка соломы, а сверху — шляпа. Развеяно.',
     hp: 80,
@@ -271,6 +281,7 @@ export const ENEMIES: Record<string, EnemyInfo> = {
     debris: 'b_rust',
     ground: 'roof',
     music: 'boss',
+    keeper: true,
     hp: 120,
     atk: 8,
     def: 1,
@@ -332,7 +343,7 @@ export const ENEMIES: Record<string, EnemyInfo> = {
     intro: 'Овод-клякса с жужжанием брызгает чернилами!',
     notReady: 'Но овод всё ещё жужжит.',
     eraseText: 'Клякса высохла и осыпалась серой пылью. Развеяно.',
-    check: 'ОВОД-КЛЯКСА — АТК 6, ЗАЩ 0. Блёклый. Капля чернил, которая решила, что она овод. Быстрая и нервная.',
+    check: 'ОВОД-КЛЯКСА — АТК 7, ЗАЩ 0. Блёклый. Капля чернил, которая решила, что она овод. Быстрая и нервная.',
     acts: [
       { name: 'Осмотреть', who: 'nika', mercy: 0, repeatMercy: 0, lines: [], check: true },
       {
@@ -371,7 +382,7 @@ export const ENEMIES: Record<string, EnemyInfo> = {
     intro: 'Пустое седло срывается с коновязи и хлопает стременами!',
     notReady: 'Но седло всё ещё обижено.',
     eraseText: 'Седло расползлось на серые ремешки. Развеяно.',
-    check: 'ПУСТОЕ СЕДЛО — АТК 6, ЗАЩ 1. Блёклое. На нём давно никто не ездил. Говорит, что его все забыли.',
+    check: 'ПУСТОЕ СЕДЛО — АТК 7, ЗАЩ 1. Блёклое. На нём давно никто не ездил. Говорит, что его все забыли.',
     acts: [
       { name: 'Осмотреть', who: 'nika', mercy: 0, repeatMercy: 0, lines: [], check: true },
       {
@@ -405,13 +416,14 @@ export const ENEMIES: Record<string, EnemyInfo> = {
     sprite: 'stallion',
     debris: 'b_hoof',
     music: 'boss',
+    keeper: true,
     hp: 150,
     atk: 10,
     def: 1,
     intro: 'Серый жеребец встаёт на дыбы!',
     notReady: 'Но жеребец не подпускает.',
     eraseText: 'Жеребец рассыпался серым туманом. Развеяно.',
-    check: 'СЕРЫЙ ЖЕРЕБЕЦ — АТК 9, ЗАЩ 1. Хранитель Поляны. Вожак табуна. Забыл своё имя — и с ним всё остальное.',
+    check: 'СЕРЫЙ ЖЕРЕБЕЦ — АТК 10, ЗАЩ 1. Хранитель Поляны. Вожак табуна. Забыл своё имя — и с ним всё остальное.',
     acts: [
       { name: 'Осмотреть', who: 'nika', mercy: 0, repeatMercy: 0, lines: [], check: true },
       {
@@ -542,6 +554,7 @@ export const ENEMIES: Record<string, EnemyInfo> = {
     debris: 'b_paper',
     ground: 'garden',
     music: 'boss',
+    keeper: true,
     hp: 190,
     atk: 11,
     def: 2,
@@ -575,6 +588,185 @@ export const ENEMIES: Record<string, EnemyInfo> = {
     chatter: ['*шурх*', 'НЕ ОТПРАВЛЯЙ...', 'КОМУ?', '*хлоп*', 'ПОЗДНО!'],
     attacks: ['envelopes', 'strike', 'stamps'],
     readyFlavor: 'Письмо разгладилось. Его можно ПОЩАДИТЬ — и отправить.',
+  },
+
+  // ---------- 6. Краснолесье ----------
+  moth: {
+    id: 'moth', name: 'Моль', acc: 'моль', sprite: 'moth', voice: [0.5, 0.55],
+    hp: 62, atk: 9, def: 1, tier: 5, ground: 'museum', debris: 'b_dust',
+    intro: 'Из-под шкафа вспархивает моль! От крыльев сыплется пыльца старых писем.',
+    check: 'МОЛЬ — АТК 9, ЗАЩ 1. Блёклая. Тянется к любому огоньку, даже к искре скетчбука.',
+    acts: [
+      { name: 'Осмотреть', who: 'nika', mercy: 0, repeatMercy: 0, lines: [], check: true },
+      { name: 'Погасить свет', who: 'nika', mercy: 50, repeatMercy: 15, lines: ['Ника прикрывает лампу ладонью. Моль перестаёт биться о стекло.'] },
+      { name: 'Открыть окно', who: 'nika', mercy: 50, repeatMercy: 15, happy: true, lines: ['В музей тянет ночным лесом. Моль радостно кружит к выходу.'] },
+    ],
+    flavor: ['В воздухе плавает тёплая пыль.', 'Моль задевает крыльями стекло витрины.'],
+    chatter: ['*порх*', 'Свет?..', 'Темно...'],
+    attacks: ['mothSwarm', 'dustFall'],
+    readyFlavor: 'Моль нашла форточку. Её можно ПОЩАДИТЬ.',
+    eraseText: 'Моль осыпалась серой пылью на пол музея.',
+  },
+
+  photo: {
+    id: 'photo', name: 'Безымянное фото', acc: 'фотографию', sprite: 'photo', voice: [0.5, 0.5],
+    hp: 66, atk: 9, def: 2, tier: 5, ground: 'museum', debris: 'b_paper',
+    intro: 'Выцветший снимок срывается с гвоздя! Лица на нём почти стёрлись.',
+    check: 'БЕЗЫМЯННОЕ ФОТО — АТК 9, ЗАЩ 2. Блёклое. Боится, что его снова забудут в коробке.',
+    acts: [
+      { name: 'Осмотреть', who: 'nika', mercy: 0, repeatMercy: 0, lines: [], check: true },
+      { name: 'Угадать лица', who: 'nika', mercy: 55, repeatMercy: 15, lines: ['Ника узнаёт крыльцо школы и старый тополь. На снимке проступают улыбки.'] },
+      { name: 'Подписать оборот', who: 'nika', mercy: 45, repeatMercy: 15, happy: true, lines: ['Карандаш выводит: «Краснолесье, лето». Карточка перестаёт дрожать.'] },
+    ],
+    flavor: ['Бумага пахнет старым альбомом.', 'Уголки снимка чуть загнуты.'],
+    chatter: ['Кто я?', 'Вспомни...', '*щёлк*'],
+    attacks: ['flashBeam', 'photoFrame'],
+    readyFlavor: 'Снимок снова помнит свой год. Его можно ПОЩАДИТЬ.',
+    eraseText: 'Карточка выцвела до чистого белого прямоугольника.',
+  },
+
+  showcase: {
+    id: 'showcase', name: 'Пыльная витрина', acc: 'витрину', sprite: 'showcase', voice: [0.5, 0.45],
+    hp: 115, atk: 10, def: 2, tier: 5, ground: 'museum', debris: 'b_glass', music: 'boss', keeper: true,
+    intro: 'Пыльная витрина гремит полками! Вещи внутри смешались без подписей.',
+    check: 'ПЫЛЬНАЯ ВИТРИНА — АТК 10, ЗАЩ 2. Хранитель Краснолесья. Бережёт всё, но забыла, что есть что.',
+    acts: [
+      { name: 'Осмотреть', who: 'nika', mercy: 0, repeatMercy: 0, lines: [], check: true },
+      { name: 'Протереть стекло', who: 'nika', mercy: 35, repeatMercy: 15, lines: ['Ника стирает серую пыль. В стекле снова отражаются ёлки за окном.'] },
+      { name: 'Подписать экспонаты', who: 'nika', mercy: 45, repeatMercy: 10, happy: true, need: 'kras_exhibits', lines: ['На каждой полке ложится аккуратная табличка. Вещи выдыхают с облегчением.'] },
+      { name: 'Рассказать историю', who: 'nika', mercy: 35, repeatMercy: 15, happy: true, lines: ['Ника вспоминает, как жители приносили сюда ключи, письма и компасы.'] },
+    ],
+    flavor: ['За стеклом тускло поблёскивает латунь.', 'Витрина тихо скрипит створкой.'],
+    chatter: ['ГДЕ ПОДПИСЬ?', 'НЕ ТРОГАЙ...', 'ВСЁ ЗАБЫЛИ'],
+    attacks: ['shelfDrop', 'glassGlare'],
+    readyFlavor: 'Витрина засияла чистотой. Её можно ПОЩАДИТЬ.',
+    eraseText: 'Стекло осыпалось тусклым песком, а полки опустели.',
+  },
+
+  // ---------- 7. Роминтенская пуща ----------
+  wolf: {
+    id: 'wolf', name: 'Туманный волк', acc: 'волка', sprite: 'wolf', voice: [0.6, 0.5],
+    hp: 70, atk: 10, def: 2, tier: 6, ground: 'forest', debris: 'b_puff',
+    intro: 'Из серой мглы выступают жёлтые глаза. Туманный волк сторожит тропу.',
+    check: 'ТУМАННЫЙ ВОЛК — АТК 10, ЗАЩ 2. Блёклый. Не голоден — просто сам заблудился в лесу.',
+    acts: [
+      { name: 'Осмотреть', who: 'nika', mercy: 0, repeatMercy: 0, lines: [], check: true },
+      { name: 'Не бежать', who: 'nika', mercy: 50, repeatMercy: 15, lines: ['Ника спокойно стоит на месте и опускает плечи. Волк перестаёт рычать.'] },
+      { name: 'Свистнуть тихо', who: 'nika', mercy: 50, repeatMercy: 15, happy: true, lines: ['В ответ из глубины пущи отзывается далёкий вой. Волк прижимает уши и улыбается.'] },
+    ],
+    flavor: ['Между елями тянется холодный воздух.', 'Волк бесшумно переступает по мху.'],
+    chatter: ['Р-р-р...', 'Чужой?', 'Тише...'],
+    attacks: ['fogClaw', 'darkProwl'],
+    readyFlavor: 'Волк сел на тропе и ждёт. Его можно ПОЩАДИТЬ.',
+    eraseText: 'Волк растворился в тумане без следа.',
+  },
+
+  hunter: {
+    id: 'hunter', name: 'Заблудившийся охотник', acc: 'охотника', sprite: 'hunter', voice: [0.5, 0.42],
+    hp: 72, atk: 10, def: 2, tier: 6, ground: 'forest', debris: 'b_dust',
+    intro: '«Эй! Стой!» Из чащи выходит силуэт с фонарём. Он ходит кругами с рассвета.',
+    check: 'ЗАБЛУДИВШИЙСЯ ОХОТНИК — АТК 10, ЗАЩ 2. Блёклый. Его компас показывает только в туман.',
+    acts: [
+      { name: 'Осмотреть', who: 'nika', mercy: 0, repeatMercy: 0, lines: [], check: true },
+      { name: 'Показать дорогу', who: 'nika', mercy: 55, repeatMercy: 15, happy: true, lines: ['Ника указывает на едва заметный квартальный столб. Охотник вздыхает: «Значит, я рядом с домом».'] },
+      { name: 'Сверить следы', who: 'nika', mercy: 45, repeatMercy: 15, lines: ['«Мы оба шли по кругу», — смеётся Ника. Напряжение уходит.'] },
+    ],
+    flavor: ['Фонарь качается из стороны в сторону.', 'Ветки тихо хрустят под сапогами.'],
+    chatter: ['Где север?', 'Опять эта ель...', 'Туман!'],
+    attacks: ['lanternSweep', 'compassShot'],
+    readyFlavor: 'Охотник опустил фонарь. Его можно ПОЩАДИТЬ.',
+    eraseText: 'Фонарь мигнул и погас. Тропа стала ещё темнее.',
+  },
+
+  deer: {
+    id: 'deer', name: 'Белый Олень', acc: 'Белого Оленя', sprite: 'deer', voice: [0.55, 0.35],
+    hp: 130, atk: 9, def: 5, tier: 6, ground: 'forest', debris: 'b_antler', music: 'boss', keeper: true,
+    intro: 'Между стволами вспыхивает белый силуэт. Олень не нападает — он боится исчезнуть.',
+    check: 'БЕЛЫЙ ОЛЕНЬ — АТК 9, ЗАЩ 5. Хранитель Пущи. Удары почти не берут его — здесь нужен тихий шаг.',
+    acts: [
+      { name: 'Осмотреть', who: 'nika', mercy: 0, repeatMercy: 0, lines: [], check: true },
+      { name: 'Идти тихо', who: 'nika', mercy: 35, repeatMercy: 15, lines: ['Ника старается не хрустеть ветками. Олень останавливается на полшага.'] },
+      { name: 'Не смотреть в глаза', who: 'nika', mercy: 35, repeatMercy: 15, lines: ['Взгляд в сторону успокаивает духа пущи. Он подходит ближе.'] },
+      { name: 'Опустить скетчбук', who: 'nika', mercy: 40, repeatMercy: 15, happy: true, lines: ['«Я не буду тебя стирать», — шепчет Ника. Олень тихо кивает рогами.'] },
+    ],
+    flavor: ['От ветвей падает серебристая роса.', 'Туман расступается там, где ступает олень.'],
+    chatter: ['...', 'Тише...', 'Следуй...'],
+    attacks: ['antlerArc', 'forestMist'],
+    readyFlavor: 'Белый Олень ждёт у тропы к озеру. Его можно ПОЩАДИТЬ.',
+    eraseText: 'Лес разом замолкает. В пуще не осталось ни одного следа.',
+  },
+
+  // ---------- 8. Виштынецкое озеро ----------
+  wave: {
+    id: 'wave', name: 'Волна', acc: 'волну', sprite: 'wave', voice: [0.5, 0.55],
+    hp: 76, atk: 11, def: 2, tier: 7, ground: 'lake', debris: 'b_bubble',
+    intro: 'С середины озера накатывает высокая серая волна! В её гребне блестят старые огни.',
+    check: 'ВОЛНА — АТК 11, ЗАЩ 2. Блёклая. Несёт к берегу чужие обрывки снов.',
+    acts: [
+      { name: 'Осмотреть', who: 'nika', mercy: 0, repeatMercy: 0, lines: [], check: true },
+      { name: 'Плыть по течению', who: 'nika', mercy: 50, repeatMercy: 15, lines: ['Ника не спорит с водой и ловит её ритм. Волна стихает.'] },
+      { name: 'Бросить камешек', who: 'nika', mercy: 50, repeatMercy: 15, happy: true, lines: ['Плоский голыш делает четыре прыжка. По воде бегут весёлые круги.'] },
+    ],
+    flavor: ['Вода тихо плещется о доски мостков.', 'В темноте поблёскивает лунная дорожка.'],
+    chatter: ['Ш-ш-ш...', 'Берег...', '*плеск*'],
+    attacks: ['tideRoll', 'bubbleRise'],
+    readyFlavor: 'Волна превратилась в мягкую рябь. Её можно ПОЩАДИТЬ.',
+    eraseText: 'Волна оборвалась на полувздохе, и гладь озера замерла.',
+  },
+
+  reed: {
+    id: 'reed', name: 'Камыш-шёпот', acc: 'камыш', sprite: 'reed', voice: [0.5, 0.45],
+    hp: 78, atk: 11, def: 2, tier: 7, ground: 'lake', debris: 'b_strikev',
+    intro: 'Стебли камыша шелестят вразнобой: кажется, они спорят о том, что было до тумана.',
+    check: 'КАМЫШ-ШЁПОТ — АТК 11, ЗАЩ 2. Блёклый. Хранит голоса тех, кто сидел у берега.',
+    acts: [
+      { name: 'Осмотреть', who: 'nika', mercy: 0, repeatMercy: 0, lines: [], check: true },
+      { name: 'Прислушаться', who: 'nika', mercy: 55, repeatMercy: 15, lines: ['За сухим треском слышны смех, вёсла и тихая песня у костра.'] },
+      { name: 'Прошептать в ответ', who: 'nika', mercy: 45, repeatMercy: 15, happy: true, lines: ['«Я вас слышу», — отвечает Ника. Камыш мягко кланяется ветру.'] },
+    ],
+    flavor: ['Стрекоза из карандашных штрихов садится на стебель.', 'У воды пахнет тиной и мятой.'],
+    chatter: ['Ш-ш...', 'Помнишь?', 'Тихо...'],
+    attacks: ['reedSway', 'mistDrift'],
+    readyFlavor: 'Камыш замолчал, довольный. Его можно ПОЩАДИТЬ.',
+    eraseText: 'Стебли высохли и осыпались серой трухой в воду.',
+  },
+
+  catfish: {
+    id: 'catfish', name: 'Озёрный сом', acc: 'сома', sprite: 'catfish', voice: [0.45, 0.6],
+    hp: 145, atk: 12, def: 3, tier: 7, ground: 'lake', debris: 'b_bubble', music: 'boss', keeper: true,
+    intro: 'Вода вспучивается! Из глубины поднимается старый Озёрный сом — в нём отражается весь район.',
+    check: 'ОЗЁРНЫЙ СОМ — АТК 12, ЗАЩ 3. Хранитель Озера. Проглотил то, что стёр Землемер, чтобы оно не пропало.',
+    acts: [
+      { name: 'Осмотреть', who: 'nika', mercy: 0, repeatMercy: 0, lines: [], check: true },
+      { name: 'Слушать', who: 'nika', mercy: 35, repeatMercy: 15, lines: ['Сом рассказывает о Землемере: тот пришёл с вершины, решив, что ровная карта лучше живого края.'] },
+      { name: 'Вернуть воспоминание', who: 'nika', mercy: 45, repeatMercy: 10, happy: true, need: 'lake_memories', lines: ['Ника опускает в воду выловленные страницы. Озеро отвечает мягким свечением.'] },
+      { name: 'Отпустить на глубину', who: 'nika', mercy: 35, repeatMercy: 15, happy: true, lines: ['«Мы всё вернём на место», — обещает Ника. Сом медленно уводит усы в глубину.'] },
+    ],
+    flavor: ['Под мостками ходят медленные круги.', 'От озера веет холодным туманом.'],
+    chatter: ['СЛИШКОМ ТЯЖЕЛО...', 'ОН СТЁР ВСЁ...', 'СЛЫШИШЬ?'],
+    attacks: ['whirlpool', 'bubbleRise', 'tideRoll'],
+    readyFlavor: 'Сом замер у берега. Его можно ПОЩАДИТЬ.',
+    eraseText: 'Вода стала гладкой и мёртвой, как зеркало в пустом доме.',
+  },
+
+  // ---------- 9. Виштынецкая возвышенность (Финал) ----------
+  surveyor: {
+    id: 'surveyor', name: 'Землемер', acc: 'Землемера', sprite: 'surveyor', voice: [0.5, 0.35],
+    hp: 180, atk: 12, def: 3, tier: 8, ground: 'heights', debris: 'b_ruler', music: 'boss', keeper: true,
+    intro: 'Над морем тумана стоит Землемер с линейкой и ластиком. «Здесь всё должно быть ровно».',
+    check: 'ЗЕМЛЕМЕР — АТК 12, ЗАЩ 3. Хранитель Возвышенности. Усталый художник, решивший перечертить мир заново.',
+    acts: [
+      { name: 'Осмотреть', who: 'nika', mercy: 0, repeatMercy: 0, lines: [], check: true },
+      { name: 'Показать скетчбук', who: 'nika', mercy: 35, repeatMercy: 20, lines: ['Ника раскрывает альбом. Страницы кривые, живые — но в каждой дышит район.'] },
+      { name: 'Вспомнить район', who: 'nika', mercy: 35, repeatMercy: 15, happy: true, lines: ['«Нестеров не должен быть ровным. Он должен быть настоящим». Землемер замирает.'] },
+      { name: 'Позвать пущу', who: 'nika', mercy: 40, repeatMercy: 15, happy: true, need: 'rom_deer_spare', lines: ['Ника трубит в рог. Из тумана внизу доносится эхо копыт Белого Оленя и крик аиста.'] },
+      { name: 'Нарисовать рядом', who: 'nika', mercy: 35, repeatMercy: 15, happy: true, need: 'heights_map', lines: ['Ника кладёт свой набросок поверх сетки Землемера. Туман над вершиной светлеет.'] },
+    ],
+    flavor: ['Внизу колышется серое море облаков.', 'Землемер выравнивает линейкой горизонт.'],
+    chatter: ['РОВНЕЕ.', 'ЗАЧЕМ ТЕБЕ ШУМ?', '6:47 — ИДЕАЛЬНО.'],
+    attacks: ['rulerGrid', 'eraserSweep', 'mapMemory'],
+    readyFlavor: 'Землемер опустил ластик. Его можно ПОЩАДИТЬ.',
+    eraseText: 'Землемер молча отдаёт тебе перо. Небо становится идеально серым.',
   },
 };
 

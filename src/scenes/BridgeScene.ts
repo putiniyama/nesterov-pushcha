@@ -25,6 +25,7 @@ export class BridgeScene extends BaseScene {
   private structures!: Phaser.GameObjects.Graphics;
   private held = new Set<string>();
   private busy = false;
+  private lastHint = '';
   private arrival!: Arrival;
   constructor() { super('Bridge'); }
   init(data: Arrival): void { this.arrival = data ?? {}; }
@@ -38,15 +39,20 @@ export class BridgeScene extends BaseScene {
     if (save.completed[4]) { this.scene.start('Map'); return; }
     const foe = FOES.find(f => f.id === this.arrival.enemy);
     const result = this.arrival.result;
+    let gotTicket = false;
     if (foe && result && !this.flag(foe.id)) {
       setFlag(save, 'bridge_' + foe.id);
       if (foe.id === 'rail') {
         completeLocation(save, 4, result);
-        save.items.push('ticket');
+        if (save.items.length < 8 && !save.items.includes('ticket')) {
+          save.items.push('ticket');
+          gotTicket = true;
+        }
       } else completeEncounter(save, result);
       Storage.save(save);
     }
     this.busy = false;
+    this.lastHint = '';
     this.held.clear();
     this.add.image(0, 0, 'bridge_view').setOrigin(0);
     this.structures = this.add.graphics();
@@ -70,13 +76,19 @@ export class BridgeScene extends BaseScene {
       if (this.choice.handle(a) || this.dialog.handle(a) || this.busy) return;
       if (a === 'left' || a === 'right') this.held.add(a);
       if (e.repeat) return;
-      if (a === 'cancel') this.go('Map');
+      if (a === 'cancel') {
+        Sfx.cancel();
+        Storage.save(save);
+        Music.stop();
+        this.go('Map');
+      }
       if (a === 'confirm') this.interact();
     }, a => this.held.delete(a));
     Music.play('meadow', 0.65);
     if (foe?.id === 'rail' && result) {
-      this.talk([result === 'spare' ? 'Рельс отвечает гудком. На вокзальных часах 6:47 сменяется на 6:48. Стрелка вздрагивает и отступает.' : 'Рельс осыпается ржавчиной. На другом берегу часы по-прежнему показывают 6:47.',
-        'У сигнального столба Ника подбирает билет до Краснолесья. Получен Билет.'], () => this.go('Map'));
+      const lines = [result === 'spare' ? 'Рельс отвечает гудком. На вокзальных часах 6:47 сменяется на 6:48. Стрелка вздрагивает и отступает.' : 'Рельс осыпается ржавчиной. На другом берегу часы по-прежнему показывают 6:47.'];
+      if (gotTicket) lines.push('У сигнального столба Ника подбирает билет до Краснолесья. Получен Билет.');
+      this.talk(lines, () => this.go('Map'));
     } else if (!foe && !this.flag('hello')) {
       this.talk(['Внизу течёт Красная. На мосту уцелели заклёпки, но три пролёта кто-то стёр из рисунка.',
         'Ника достаёт карандаш. По следам на опорах можно понять, какой детали не хватает.'], () => {
@@ -119,7 +131,7 @@ export class BridgeScene extends BaseScene {
           const save = Session.save!;
           setFlag(save, 'bridge_span' + i); Storage.save(save);
           this.drawSpans(); Sfx.sketch();
-        }, 124, 'Что дорисовать?');
+        }, 124, 'Что дорисовать?', () => {});
       });
     }
   }
@@ -131,7 +143,11 @@ export class BridgeScene extends BaseScene {
     if (next !== this.hero.x) this.hero.play(dx > 0 ? 'nika-walk-right' : 'nika-walk-left', true);
     else if (this.hero.anims.isPlaying) { this.hero.stop(); this.hero.setFrame(this.hero.frame.name.startsWith('left') ? 'left0' : 'right0'); }
     this.hero.x = next;
-    this.hint.setVisible(true).setText(count < JOINTS.length && limit - next < 18 ? 'Пробел — осмотреть крепления' : `← → идти   ·   Пролёты ${count}/3   ·   Esc — карта`);
+    const hintText = count < JOINTS.length && limit - next < 18
+      ? 'Пробел — осмотреть крепления'
+      : `← → идти   ·   Пролёты ${count}/3   ·   Esc — карта`;
+    this.hint.setVisible(true);
+    if (hintText !== this.lastHint) { this.lastHint = hintText; this.hint.setText(hintText); }
     const foe = FOES.find(f => !this.flag(f.id) && Math.abs(next - f.x) < 23);
     if (foe) {
       this.busy = true; this.held.clear(); Sfx.alert();

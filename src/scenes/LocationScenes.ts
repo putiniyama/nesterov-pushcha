@@ -21,9 +21,22 @@ export class LocationIntroScene extends BaseScene {
   create(): void {
     this.setup('#000000');
     const view = ['forest', 'roof', 'paddock'][this.loc.id];
+    const panKeys: Record<number, string> = {
+      4: 'bridge_view',
+      5: 'kras_view',
+      6: 'rom_view',
+      7: 'lake_view',
+      8: 'heights_view',
+    };
+    const panKey = panKeys[this.loc.id];
     if (view && this.textures.exists('battle_views')) {
       const art = this.add.image(W / 2, H / 2, 'battle_views', view);
       art.setScale(Math.max(W / art.width, H / art.height)).setAlpha(0.72);
+    } else if (this.loc.id === 3 && this.textures.exists('night_ponds_hd')) {
+      const art = this.add.image(W / 2, H / 2, 'night_ponds_hd');
+      art.setScale(Math.max(W / art.width, H / art.height)).setAlpha(0.68);
+    } else if (panKey && this.textures.exists(panKey)) {
+      this.add.image(-165, 0, panKey).setOrigin(0).setAlpha(0.72);
     } else {
       this.nightBackdrop('title_bg', 0.65);
     }
@@ -41,6 +54,7 @@ export class LocationIntroScene extends BaseScene {
     Sfx.magic();
     const next = () => this.go(this.loc.scene ?? 'LocationStub', { id: this.loc.id }, 500);
     this.time.delayedCall(3200, next);
+    this.input.once('pointerdown', next);
     this.onKey((a, e) => { if (a === 'confirm' && !e.repeat) next(); });
   }
 }

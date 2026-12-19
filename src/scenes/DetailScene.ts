@@ -29,9 +29,13 @@ export class DetailScene extends BaseScene {
     // портрет во весь рост
     this.panel(10, 10, 92, 142, P.ink2, P.gold, 1);
     if (this.textures.exists('party_portraits')) {
-      this.add.image(56, 54, 'party_portraits', 'portrait_nika').setDisplaySize(84, 84);
+      const portraitFrame = `portrait_${h.id}`;
+      const tex = this.textures.get('party_portraits');
+      const useFrame = tex.has(portraitFrame) ? portraitFrame : 'portrait_nika';
+      this.add.image(56, 54, 'party_portraits', useFrame).setDisplaySize(84, 84);
     }
-    const sp = this.add.sprite(56, 136, 'nika', 'down0').setScale(2).setOrigin(0.5, 1);
+    const sprKey = this.textures.exists(h.id) ? h.id : `locked_${h.id}`;
+    const sp = this.add.sprite(56, 136, this.textures.exists(sprKey) ? sprKey : 'nika', 'down0').setScale(2).setOrigin(0.5, 1);
     this.tweens.add({ targets: sp, y: 135, duration: 700, yoyo: true, repeat: -1, ease: 'Stepped' });
 
     const x = 114;
@@ -53,7 +57,21 @@ export class DetailScene extends BaseScene {
       g.fillStyle(hex(i === 0 ? P.red : P.gold), 1).fillRect(x + 62, y + 2, Math.round((80 * v) / max), 3);
     });
 
-    this.opts = ['Это я', 'Назад'].map((s, i) => this.text(x + i * 70, 156, s, { size: 8 }));
+    this.opts = ['Это я', 'Назад'].map((s, i) => {
+      const t = this.text(x + i * 70, 156, s, { size: 8 });
+      const z = this.add.zone(x + i * 70, 154, 62, 14).setOrigin(0).setInteractive({ useHandCursor: true });
+      z.on('pointerover', () => {
+        if (this.choice === i) return;
+        this.choice = i;
+        Sfx.move();
+        this.refresh();
+      });
+      z.on('pointerdown', () => {
+        this.choice = i;
+        this.confirm();
+      });
+      return t;
+    });
     this.text(W / 2, H - 2, '← → выбрать    ПРОБЕЛ — подтвердить', { size: 5, color: P.pencil, origin: [0.5, 1] });
     this.refresh();
     this.onKey((a, e) => this.handle(a, e));
@@ -76,12 +94,16 @@ export class DetailScene extends BaseScene {
       Sfx.cancel();
       this.go('Select', { sel: this.fromSel });
     } else if (a === 'confirm' && !e.repeat) {
-      if (this.choice === 1) { Sfx.cancel(); this.go('Select', { sel: this.fromSel }); return; }
-      Sfx.magic();
-      Session.save = newGame(this.hero.id, Session.meta);
-      Storage.save(Session.save);
-      Storage.saveMeta(Session.meta); // счётчик игр без гида
-      this.go('Map', undefined, 700);
+      this.confirm();
     }
+  }
+
+  private confirm(): void {
+    if (this.choice === 1) { Sfx.cancel(); this.go('Select', { sel: this.fromSel }); return; }
+    Sfx.magic();
+    Session.save = newGame(this.hero.id, Session.meta);
+    Storage.save(Session.save);
+    Storage.saveMeta(Session.meta); // счётчик игр без гида
+    this.go('Map', undefined, 700);
   }
 }

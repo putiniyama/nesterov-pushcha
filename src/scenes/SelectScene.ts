@@ -47,6 +47,18 @@ export class SelectScene extends BaseScene {
         kids.push(lock);
       }
       const box = this.add.container(x, y0, kids);
+      const z = this.add.zone(x, y0, CARD_W, CARD_H).setOrigin(0).setInteractive({ useHandCursor: true });
+      z.on('pointerover', () => {
+        if (this.sel === i) return;
+        this.sel = i;
+        Sfx.move();
+        this.refresh();
+      });
+      z.on('pointerdown', () => {
+        this.sel = i;
+        this.refresh();
+        this.confirm();
+      });
       return { box, frame, sprite, baseY: y0 };
     });
 
@@ -76,19 +88,23 @@ export class SelectScene extends BaseScene {
       Sfx.move();
       this.refresh();
     } else if (a === 'confirm' && !e.repeat) {
-      const h = HEROES[this.sel];
-      if (!h.open) {
-        Sfx.deny();
-        const c = this.cards[this.sel];
-        this.tweens.add({ targets: c.box, x: c.box.x + 2, duration: 40, yoyo: true, repeat: 3 });
-        this.note.setText('Этот герой пока спит. Загляни позже.');
-        return;
-      }
-      Sfx.confirm();
-      this.go('Detail', { heroId: h.id, sel: this.sel });
+      this.confirm();
     } else if (a === 'cancel') {
       Sfx.cancel();
       this.go('Title');
     }
+  }
+
+  private confirm(): void {
+    const h = HEROES[this.sel];
+    if (!h.open) {
+      Sfx.deny();
+      const c = this.cards[this.sel];
+      this.tweens.add({ targets: c.box, x: c.box.x + 2, duration: 40, yoyo: true, repeat: 3 });
+      this.note.setText('Этот герой пока спит. Загляни позже.');
+      return;
+    }
+    Sfx.confirm();
+    this.go('Detail', { heroId: h.id, sel: this.sel });
   }
 }

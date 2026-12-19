@@ -10,7 +10,7 @@ export interface ItemInfo {
   /** Особая вещь: не тратится — после боя возвращается в рюкзак (в бою — один раз). */
   keep?: boolean;
   desc: string;
-  icon: 'pie' | 'berries' | 'feather' | 'horseshoe' | 'stamp';
+  icon: 'pie' | 'berries' | 'feather' | 'horseshoe' | 'stamp' | 'loupe' | 'horn' | 'page';
 }
 
 export const ITEMS: Record<string, ItemInfo> = {
@@ -20,4 +20,7 @@ export const ITEMS: Record<string, ItemInfo> = {
   feather: { id: 'feather', name: 'Перо аиста', heal: 99, desc: 'Белое, с чёрным кончиком. Лечит полностью.', icon: 'feather' },
   horseshoe: { id: 'horseshoe', name: 'Подкова', heal: 0, def: 2, keep: true, desc: 'На счастье. +2 ЗАЩ до конца боя. Не тратится.', icon: 'horseshoe' },
   stamp: { id: 'stamp', name: 'Марка', heal: 0, mercy: 20, keep: true, desc: 'С видом на пруды. Приклеить врагу — +20% ПОЩАДЫ. Не тратится.', icon: 'stamp' },
+  loupe: { id: 'loupe', name: 'Лупа', heal: 0, mercy: 10, keep: true, desc: 'С ней «Осмотреть» сразу даёт +10% ПОЩАДЫ. Можно применить и в бою. Не тратится.', icon: 'loupe' },
+  horn: { id: 'horn', name: 'Рог пущи', heal: 0, mercy: 25, keep: true, desc: 'Зовёт пущу на помощь. +25% ПОЩАДЫ. Не тратится.', icon: 'horn' },
+  blank_page: { id: 'blank_page', name: 'Чистая страница', heal: 50, keep: true, desc: 'С Виштынецкого озера. Возвращает +50 HP. Не тратится.', icon: 'page' },
 };

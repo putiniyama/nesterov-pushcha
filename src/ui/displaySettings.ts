@@ -50,6 +50,12 @@ export function setupDisplaySettings(): void {
     if (!document.fullscreenEnabled && !panel.hidden) {
       message('В этом окне браузер не разрешает полноэкранный режим.');
     } else message('');
+    if (panel.hidden) shell.focus({ preventScroll: true });
+  });
+  shell.addEventListener('pointerdown', () => {
+    if (document.activeElement === settings || panel.contains(document.activeElement)) {
+      shell.focus({ preventScroll: true });
+    }
   });
   fullscreen.addEventListener('click', () => void toggleFullscreen());
   document.addEventListener('fullscreenchange', refresh);

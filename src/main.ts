@@ -15,6 +15,7 @@ import { TowerScene } from './scenes/TowerScene';
 import { PolyanaScene } from './scenes/PolyanaScene';
 import { PondsScene } from './scenes/PondsScene';
 import { BridgeScene } from './scenes/BridgeScene';
+import { KrasnolesyeScene, RomintenScene, VishtynetsScene, HeightsScene } from './scenes/LateLocationScenes';
 import { setupDisplaySettings } from './ui/displaySettings';
 
 // Прокрутку страницы пробелом и стрелками гасит сам Phaser — см. GAME_CAPTURE в BaseScene.
@@ -44,7 +45,7 @@ async function start(): Promise<void> {
     roundPixels: true,
     audio: { noAudio: true }, // звуки синтезируем сами (src/ui/sfx.ts)
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-    scene: [BootScene, TitleScene, IntroScene, QuestionScene, SelectScene, DetailScene, MapScene, LocationIntroScene, LocationStubScene, OpushkaScene, TowerScene, PolyanaScene, PondsScene, BridgeScene, BattleScene, EndingScene],
+    scene: [BootScene, TitleScene, IntroScene, QuestionScene, SelectScene, DetailScene, MapScene, LocationIntroScene, LocationStubScene, OpushkaScene, TowerScene, PolyanaScene, PondsScene, BridgeScene, KrasnolesyeScene, RomintenScene, VishtynetsScene, HeightsScene, BattleScene, EndingScene],
   });
 
   // Доступ к игре из консоли браузера: удобно отлаживать и прогонять сцены.

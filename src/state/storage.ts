@@ -45,7 +45,10 @@ export const Storage = {
   clearSave: () => { try { localStorage.removeItem(SAVE_KEY); } catch { /* */ } },
   loadMeta: (): MetaData => read<MetaData>(META_KEY) ?? newMeta(),
   saveMeta: (m: MetaData) => write(META_KEY, m),
-  resetAll: () => { try { localStorage.removeItem(SAVE_KEY); localStorage.removeItem(META_KEY); } catch { /* */ } },
+  resetAll: () => {
+    try { localStorage.removeItem(SAVE_KEY); localStorage.removeItem(META_KEY); } catch { /* */ }
+    Slots.clearAll();
+  },
 };
 
 /** Текущая игра в памяти: общая для всех сцен. */

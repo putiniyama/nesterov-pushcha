@@ -10,7 +10,7 @@ import { DialogBox } from '../ui/DialogBox';
 import { Typewriter } from '../ui/Typewriter';
 import { Sfx, Music } from '../ui/sfx';
 import { Session, Storage } from '../state/storage';
-import { START_ITEMS, hasFlag, growPower } from '../state/GameState';
+import { START_ITEMS, hasFlag, growPower, isBadRoute } from '../state/GameState';
 
 /**
  * Бой в духе Deltarune: двое героев слева, враг справа.
@@ -90,6 +90,7 @@ const SPARK_SPEED = 72;
 const SPARK_SLOW = 30;
 const ENEMY_HOME = { x: 240, y: 112 };
 const TEXT_Y = 149;
+const LIST_PAGE_SIZE = 6;
 
 export class BattleScene extends BaseScene {
   private cfg!: BattleData;
@@ -118,9 +119,12 @@ export class BattleScene extends BaseScene {
   private listItems: ListItem[] = [];
   private listSel = 0;
   private listTexts: Phaser.GameObjects.Text[] = [];
+  private listZones: Phaser.GameObjects.Zone[] = [];
   private listDesc?: Phaser.GameObjects.Text;
+  private listPageText?: Phaser.GameObjects.Text;
   private listPick?: (i: number) => void;
   private listCancel?: () => void;
+  private pullCenter = false;
 
   private held = new Set<Action>();
   private seen = new Set<string>();
@@ -226,8 +230,30 @@ export class BattleScene extends BaseScene {
       this.cardTexts.push(this.text(x + 150, 121, '', { size: 5, color: P.paper, origin: [1, 0] }).setDepth(31));
     });
     this.cmdGfx = this.add.graphics().setDepth(30);
-    this.cmdTexts = CMDS.map((c, i) => this.text(4 + i * 63 + 30, 136, c.label, { size: 6, origin: [0.5, 0] }).setDepth(31));
+    this.cmdTexts = CMDS.map((c, i) => {
+      const x = 4 + i * 63;
+      const z = this.add.zone(x, 134, 60, 13).setOrigin(0).setDepth(32).setInteractive({ useHandCursor: true });
+      z.on('pointerover', () => {
+        if (this.mode !== 'cmd' || this.cmdSel === i) return;
+        this.cmdSel = i;
+        Sfx.move();
+        this.refreshCmds();
+      });
+      z.on('pointerdown', () => {
+        if (this.mode !== 'cmd') return;
+        this.cmdSel = i;
+        void this.pickCommand().then(() => { this.refreshCards(); this.refreshCmds(); });
+        this.refreshCmds();
+      });
+      return this.text(x + 30, 136, c.label, { size: 6, origin: [0.5, 0] }).setDepth(31);
+    });
     this.panel(4, TEXT_Y, W - 8, 29, P.ink, P.paper, 1).setDepth(30);
+    const textZone = this.add.zone(4, TEXT_Y, W - 8, 29).setOrigin(0).setDepth(29).setInteractive({ useHandCursor: false });
+    textZone.on('pointerdown', () => {
+      if (this.mode !== 'text') return;
+      if (!this.boxTw.done) this.boxTw.skip();
+      else this.waitResolve?.();
+    });
     this.boxText = this.text(12, TEXT_Y + 5, '', { size: 7, wrap: W - 28, lineSpacing: 1 }).setDepth(31);
     this.boxTw = new Typewriter(this, this.boxText, 1, true);
     this.advanceHint = this.text(W - 8, TEXT_Y - 9, 'Пробел / Enter  ›', {
@@ -266,8 +292,16 @@ export class BattleScene extends BaseScene {
   }
 
   private drawBackground(): void {
-    if (this.enemy.ground === 'bridge') {
-      this.add.image(-165, 0, 'bridge_view').setOrigin(0);
+    const panView: Partial<Record<NonNullable<EnemyInfo['ground']>, string>> = {
+      bridge: 'bridge_view',
+      museum: 'kras_view',
+      forest: 'rom_view',
+      lake: 'lake_view',
+      heights: 'heights_view',
+    };
+    const panKey = this.enemy.ground ? panView[this.enemy.ground] : undefined;
+    if (panKey && this.textures.exists(panKey)) {
+      this.add.image(-165, 0, panKey).setOrigin(0);
       this.add.rectangle(0, 118, W, H - 118, hex(P.ink)).setOrigin(0);
       return;
     }
@@ -480,7 +514,7 @@ export class BattleScene extends BaseScene {
         this.openList(list, (i) => {
           const id = this.items[i];
           if (id === 'ticket') {
-            if (this.cfg.training || ['scarecrow', 'vane', 'stallion', 'letter', 'rail'].includes(this.enemy.id)) {
+            if (this.cfg.training || Boolean(this.enemy.keeper)) {
               back(); this.boxTw.start('Хранитель преграждает путь. Сохрани билет для обычного боя.');
             } else {
               this.items.splice(i, 1);
@@ -531,30 +565,72 @@ export class BattleScene extends BaseScene {
     this.listSel = 0;
     this.listPick = pick;
     this.listCancel = cancel;
-    this.listTexts = items.map((it, i) => {
-      const col = i % 2, row = Math.floor(i / 2);
-      return this.text(16 + col * 100, TEXT_Y + 4 + row * 8, it.label, { size: 7, color: it.color ?? P.white }).setDepth(31);
-    });
-    this.listDesc = this.text(W - 12, TEXT_Y + 6, '', { size: 5, color: P.fogLight, origin: [1, 0], align: 'right', wrap: 100 }).setDepth(31);
-    this.listObjs = [...this.listTexts, this.listDesc];
+    this.listTexts = [];
+    this.listZones = [];
+    for (let slot = 0; slot < LIST_PAGE_SIZE; slot++) {
+      const col = slot % 2, row = Math.floor(slot / 2);
+      const x = 12 + col * 94, y = TEXT_Y + 4 + row * 8;
+      const t = this.text(x, y, '', { size: 6, color: P.white }).setDepth(31);
+      const z = this.add.zone(x, y - 1, 92, 8).setOrigin(0).setDepth(33).setInteractive({ useHandCursor: true });
+      z.on('pointerover', () => {
+        const idx = Math.floor(this.listSel / LIST_PAGE_SIZE) * LIST_PAGE_SIZE + slot;
+        if (this.mode !== 'list' || idx >= this.listItems.length || this.listSel === idx) return;
+        this.listSel = idx;
+        Sfx.move();
+        this.refreshList();
+      });
+      z.on('pointerdown', () => {
+        const idx = Math.floor(this.listSel / LIST_PAGE_SIZE) * LIST_PAGE_SIZE + slot;
+        if (this.mode !== 'list' || idx >= this.listItems.length) return;
+        this.listSel = idx;
+        const cb = this.listPick;
+        this.clearList();
+        cb?.(idx);
+        this.refreshCmds();
+      });
+      this.listTexts.push(t);
+      this.listZones.push(z);
+    }
+    this.listDesc = this.text(W - 10, TEXT_Y + 4, '', { size: 5, color: P.fogLight, origin: [1, 0], align: 'right', wrap: 96 }).setDepth(31);
+    this.listPageText = this.text(W - 10, TEXT_Y + 21, '', { size: 5, color: P.pencil, origin: [1, 0] }).setDepth(31);
+    this.listObjs = [...this.listTexts, ...this.listZones, this.listDesc, this.listPageText];
     this.mode = 'list';
     this.refreshList();
   }
 
   private refreshList(): void {
-    this.listTexts.forEach((t, i) => {
-      const it = this.listItems[i];
-      t.setText(`${i === this.listSel ? '>' : ' '} ${it.label}`);
-      t.setColor(i === this.listSel && !it.color ? P.gold : it.color ?? P.paperDark);
+    const total = this.listItems.length;
+    const pages = Math.max(1, Math.ceil(total / LIST_PAGE_SIZE));
+    const page = Math.floor(this.listSel / LIST_PAGE_SIZE);
+    const base = page * LIST_PAGE_SIZE;
+    this.listTexts.forEach((t, slot) => {
+      const idx = base + slot;
+      const it = this.listItems[idx];
+      const z = this.listZones[slot];
+      if (!it) {
+        t.setVisible(false);
+        z?.setVisible(false);
+        return;
+      }
+      t.setVisible(true);
+      z?.setVisible(true);
+      t.setText(`${idx === this.listSel ? '>' : ' '} ${it.label}`);
+      t.setColor(idx === this.listSel && !it.color ? P.gold : it.color ?? P.paperDark);
     });
     this.listDesc?.setText(this.listItems[this.listSel]?.desc ?? '');
+    if (this.listPageText) {
+      if (pages > 1) this.listPageText.setVisible(true).setText(`стр. ${page + 1}/${pages}`);
+      else this.listPageText.setVisible(false);
+    }
   }
 
   private clearList(): void {
     for (const o of this.listObjs) o.destroy();
     this.listObjs = [];
     this.listTexts = [];
+    this.listZones = [];
     this.listDesc = undefined;
+    this.listPageText = undefined;
   }
 
   // ---------- выполнение ----------
@@ -607,7 +683,14 @@ export class BattleScene extends BaseScene {
         if (a.rhythm && !await this.catchBeat()) {
           await this.say('Удар пришёлся между колёсами. Можно попробовать ещё раз.');
         } else if (a.check) {
-          await this.say(this.enemy.check);
+          const loupeBonus = !this.actsUsed.has(a.name) && this.items.includes('loupe');
+          if (loupeBonus) {
+            this.actsUsed.add(a.name);
+            this.addMercy(10);
+            await this.sayAll([this.enemy.check, 'Лупа подмечает важную деталь! +10% ПОЩАДЫ.']);
+          } else {
+            await this.say(this.enemy.check);
+          }
         } else if (a.callStork) {
           await this.callStork(m, a);
         } else if (a.run) {
@@ -652,6 +735,10 @@ export class BattleScene extends BaseScene {
         } else {
           const before = t.hp;
           t.hp = Math.min(t.maxHp, t.hp + it.heal);
+          if (before <= 0 && t.hp > 0) {
+            t.spr.setAlpha(1);
+            this.pose(t, 'idle');
+          }
           Sfx.heal();
           this.sparkles(t.spr.x, t.spr.y - 12, 6, P.hp);
           this.popNumber(t.spr.x, t.spr.y - 26, `+${t.hp - before}`, P.hp);
@@ -886,12 +973,14 @@ export class BattleScene extends BaseScene {
     this.mode = 'dodge';
     this.invuln = 0;
     this.wind = 0;
+    this.pullCenter = false;
     this.turnHits = 0;
     const timers = this.startPattern(kind, gentle);
     await this.delay(gentle ? 5000 : 6500);
     timers.forEach((t) => t.remove());
     this.mode = 'busy';
     this.wind = 0;
+    this.pullCenter = false;
     this.windTxt.setVisible(false);
     for (const o of this.tele) if (o.active) { this.tweens.killTweensOf(o); o.destroy(); }
     this.tele = [];
@@ -983,8 +1072,8 @@ export class BattleScene extends BaseScene {
       later(ms, () => t.destroy());
     };
 
-    // Поздние противники простреливают отмеченную строку дважды за ход.
-    if (!this.cfg.training && this.enemy.ground !== 'bridge' && (this.enemy.tier ?? 0) >= 2 && this.turn >= 3 && kind !== 'gallop') {
+    // Поздние противники (Поляна и Пруды) простреливают отмеченную строку дважды за ход.
+    if (!this.cfg.training && this.enemy.ground !== 'bridge' && (this.enemy.tier ?? 0) >= 2 && (this.enemy.tier ?? 0) <= 3 && this.turn >= 3 && kind !== 'gallop') {
       const crossShot = (fromLeft: boolean) => {
         const y = Math.round(this.spark.y);
         const edge = fromLeft ? L : R;
@@ -1327,6 +1416,229 @@ export class BattleScene extends BaseScene {
         every(1100, () => this.spawn('b_envelope', rx(), TOP - 12, { vy: 46, w: 8, h: 6, sway: 1 }));
         break;
       }
+      // ---------- Краснолесье ----------
+      case 'mothSwarm': {
+        every(520, () => {
+          const fromLeft = Math.random() < 0.5;
+          this.spawn('b_dust', fromLeft ? L - 10 : R + 10, ry(), { vx: fromLeft ? 48 : -48, sway: 1.4, w: 4, h: 4 });
+        }, true);
+        break;
+      }
+      case 'dustFall': {
+        let gap = Phaser.Math.Between(0, 4);
+        every(780, () => {
+          gap = Phaser.Math.Clamp(gap + Phaser.Math.Between(-1, 1), 0, 4);
+          for (let col = 0; col < 5; col++) if (col !== gap) {
+            this.spawn('b_flake', L + 10 + col * 16, TOP - 8, { vy: 46, w: 4, h: 4 });
+          }
+        }, true);
+        break;
+      }
+      case 'flashBeam': {
+        every(1250, () => {
+          const y = Phaser.Math.Clamp(Math.round(this.spark.y), TOP + 8, BOT - 8);
+          const line = this.add.graphics().setDepth(41).fillStyle(hex(P.white), 0.45).fillRect(L + 1, y - 1, BOX.w - 2, 2);
+          this.tele.push(line);
+          later(550, () => {
+            line.destroy();
+            Sfx.slash();
+            for (let x = L + 5; x < R - 2; x += 10) this.spawn('b_glass', x, y, { w: 6, h: 3, life: 0.38 });
+          });
+        }, true);
+        break;
+      }
+      case 'photoFrame': {
+        every(1050, () => {
+          const gap = Phaser.Math.Between(0, 3);
+          for (let i = 0; i < 4; i++) if (i !== gap) {
+            this.spawn('b_paper', L + 10 + i * 20, TOP - 10, { vy: 40, w: 6, h: 5 });
+            this.spawn('b_paper', L + 10 + i * 20, BOT + 10, { vy: -40, w: 6, h: 5 });
+          }
+        }, true);
+        break;
+      }
+      case 'shelfDrop': {
+        let gap = Phaser.Math.Between(0, 3);
+        every(850, () => {
+          gap = Phaser.Math.Clamp(gap + (Math.random() < 0.5 ? -1 : 1), 0, 3);
+          for (let col = 0; col < 4; col++) if (col !== gap) {
+            const key = col % 2 ? 'b_glass' : 'b_nut';
+            this.spawn(key, L + 11 + col * 20, TOP - 10, { vy: 56, w: 6, h: 6 });
+          }
+        }, true);
+        break;
+      }
+      case 'glassGlare': {
+        every(900, () => {
+          const sx = Math.random() < 0.5 ? L + 4 : R - 4;
+          const sy = Math.random() < 0.5 ? TOP + 4 : BOT - 4;
+          mark(sx, sy, '*', 450, P.white);
+          later(450, () => {
+            const dx = this.spark.x - sx, dy = this.spark.y - sy;
+            const d = Math.hypot(dx, dy) || 1;
+            for (const off of [-0.22, 0, 0.22]) {
+              const a = Math.atan2(dy / d, dx / d) + off;
+              this.spawn('b_glass', sx, sy, { vx: Math.cos(a) * 58, vy: Math.sin(a) * 58, w: 5, h: 4 });
+            }
+          });
+        }, true);
+        break;
+      }
+      // ---------- Роминтенская пуща ----------
+      case 'fogClaw': {
+        every(1000, () => {
+          const fromLeft = Math.random() < 0.5;
+          const y = ry();
+          mark(fromLeft ? L + 4 : R - 4, y, fromLeft ? '/' : '\\', 480, P.fogLight);
+          later(480, () => {
+            Sfx.slash();
+            for (let i = -1; i <= 1; i++) {
+              this.spawn('b_strike', fromLeft ? L - 6 : R + 6, y + i * 8, { vx: fromLeft ? 62 : -62, vy: i * 10, w: 6, h: 2 });
+            }
+          });
+        }, true);
+        break;
+      }
+      case 'darkProwl': {
+        every(1150, () => {
+          const cx = Phaser.Math.Clamp(this.spark.x, L + 16, R - 16);
+          const cy = Phaser.Math.Clamp(this.spark.y, TOP + 14, BOT - 14);
+          const gap = Phaser.Math.Between(0, 7);
+          for (let i = 0; i < 8; i++) if (i !== gap) {
+            const a = (i / 8) * Math.PI * 2;
+            const px = cx + Math.cos(a) * 26, py = cy + Math.sin(a) * 22;
+            this.spawn('b_puff', px, py, { vx: -Math.cos(a) * 26, vy: -Math.sin(a) * 26, w: 4, h: 4, harmless: 0.45, life: 1.5 });
+          }
+        }, true);
+        break;
+      }
+      case 'lanternSweep': {
+        let phase = 0;
+        every(420, () => {
+          phase += 0.55;
+          const x = CX + Math.sin(phase) * (BOX.w * 0.38);
+          this.spawn('fx_sparkle', x, TOP - 8, { vy: 46, w: 4, h: 4 });
+        }, true);
+        break;
+      }
+      case 'compassShot': {
+        const sides = [
+          { x: CX, y: TOP + 3, ch: 'N', vx: 0, vy: 56 },
+          { x: CX, y: BOT - 3, ch: 'S', vx: 0, vy: -56 },
+          { x: L + 3, y: CY, ch: 'W', vx: 56, vy: 0 },
+          { x: R - 3, y: CY, ch: 'E', vx: -56, vy: 0 },
+        ];
+        every(700, () => {
+          const s = Phaser.Utils.Array.GetRandom(sides);
+          mark(s.x, s.y, s.ch, 460, P.gold);
+          later(460, () => {
+            this.spawn('b_arrow', s.x - Math.sign(s.vx) * 10, s.y - Math.sign(s.vy) * 10, { vx: s.vx, vy: s.vy, w: 5, h: 5 });
+          });
+        }, true);
+        break;
+      }
+      case 'antlerArc': {
+        every(950, () => {
+          const right = Math.random() < 0.5;
+          this.spawn('b_antler', right ? R + 10 : L - 10, TOP + 14, { vx: right ? -48 : 48, vy: -12, ay: 68, w: 7, h: 5 });
+          this.spawn('b_antler', right ? R + 10 : L - 10, BOT - 10, { vx: right ? -42 : 42, vy: -54, ay: 58, w: 7, h: 5 });
+        }, true);
+        break;
+      }
+      case 'forestMist': {
+        this.wind = 14;
+        this.windTxt.setVisible(true).setText('← ВЕТЕР →');
+        later(2600, () => { this.wind = -14; });
+        every(650, () => {
+          this.spawn('b_puff', rx(), TOP - 10, { vy: 36, sway: 0.9, w: 5, h: 4 });
+        }, true);
+        break;
+      }
+      // ---------- Виштынецкое озеро ----------
+      case 'tideRoll': {
+        let gap = 1;
+        every(960, () => {
+          gap = (gap + Phaser.Math.Between(1, 2)) % 4;
+          const fromRight = Math.random() < 0.5;
+          for (let lane = 0; lane < 4; lane++) if (lane !== gap) {
+            this.spawn('b_bubble', fromRight ? R + 8 : L - 8, TOP + 9 + lane * 14, { vx: fromRight ? -46 : 46, w: 5, h: 5 });
+          }
+        }, true);
+        break;
+      }
+      case 'bubbleRise': {
+        every(420, () => {
+          this.spawn('b_bubble', rx(), BOT + 8, { vy: -42, sway: 1.2, w: 5, h: 5 });
+        }, true);
+        break;
+      }
+      case 'reedSway': {
+        every(620, () => {
+          const x = rx();
+          this.spawn('b_strikev', x, BOT + 8, { vy: -48, sway: 1.1, w: 2, h: 7 });
+        }, true);
+        break;
+      }
+      case 'mistDrift': {
+        every(480, () => {
+          this.spawn('b_drop', rx() - 10, TOP - 10, { vx: 18, vy: 46, w: 3, h: 5 });
+        }, true);
+        break;
+      }
+      case 'whirlpool': {
+        this.pullCenter = true;
+        this.windTxt.setVisible(true).setText('ВОДОВОРОТ');
+        let angle = 0;
+        every(360, () => {
+          angle += 0.85;
+          const px = CX + Math.cos(angle) * 44, py = CY + Math.sin(angle) * 34;
+          this.spawn('b_bubble', px, py, { vx: -Math.cos(angle) * 32, vy: -Math.sin(angle) * 24, w: 5, h: 5, life: 2.2 });
+        }, true);
+        break;
+      }
+      // ---------- Виштынецкая возвышенность ----------
+      case 'rulerGrid': {
+        every(1100, () => {
+          if (Math.random() < 0.5) {
+            const y = Phaser.Math.Between(TOP + 10, BOT - 10);
+            mark(L + 4, y, '—', 450, P.gold);
+            later(450, () => {
+              this.spawn('b_ruler', L - 12, y, { vx: 72, w: 12, h: 3 });
+              this.spawn('b_ruler', R + 12, y + 18 <= BOT - 6 ? y + 18 : y - 18, { vx: -72, w: 12, h: 3 });
+            });
+          } else {
+            const x = Phaser.Math.Between(L + 12, R - 12);
+            mark(x, TOP + 4, '|', 450, P.gold);
+            later(450, () => {
+              this.spawn('b_ruler', x, TOP - 10, { vy: 68, w: 3, h: 10, rot: Math.PI / 2 });
+            });
+          }
+        }, true);
+        break;
+      }
+      case 'eraserSweep': {
+        let top = true;
+        every(980, () => {
+          const y = top ? TOP + 10 : BOT - 10;
+          top = !top;
+          for (let i = 0; i < 4; i++) {
+            this.spawn('b_puff', L - 8 - i * 8, y, { vx: 58, w: 6, h: 6 });
+          }
+        }, true);
+        break;
+      }
+      case 'mapMemory': {
+        const bad = Session.save ? isBadRoute(Session.save) : false;
+        every(bad ? 540 : 880, () => {
+          if (bad) {
+            this.spawn('b_strike', Math.random() < 0.5 ? L - 8 : R + 8, ry(), { vx: Math.random() < 0.5 ? 58 : -58, w: 6, h: 2 });
+          } else {
+            this.spawn('fx_sparkle', rx(), TOP - 8, { vy: 36, sway: 0.8, w: 4, h: 4 });
+            this.spawn('b_bubble', Math.random() < 0.5 ? L - 8 : R + 8, ry(), { vx: Math.random() < 0.5 ? 36 : -36, w: 5, h: 5 });
+          }
+        }, true);
+        break;
+      }
     }
     return T;
   }
@@ -1365,8 +1677,16 @@ export class BattleScene extends BaseScene {
     if (this.held.has('down')) dy += 1;
     const sp = (slow ? SPARK_SLOW : SPARK_SPEED) / (Math.hypot(dx, dy) || 1);
     const L = BOX.x, R = BOX.x + BOX.w, TOP = BOX.y, BOT = BOX.y + BOX.h;
-    const nx = Phaser.Math.Clamp(this.spark.x + (dx * sp + this.wind) * dt, L + 4, R - 4);
-    const ny = Phaser.Math.Clamp(this.spark.y + dy * sp * dt, TOP + 4, BOT - 4);
+    let pullX = 0, pullY = 0;
+    if (this.pullCenter) {
+      const cx = L + BOX.w / 2, cy = TOP + BOX.h / 2;
+      const vx = cx - this.spark.x, vy = cy - this.spark.y;
+      const d = Math.hypot(vx, vy) || 1;
+      pullX = (vx / d) * 22;
+      pullY = (vy / d) * 22;
+    }
+    const nx = Phaser.Math.Clamp(this.spark.x + (dx * sp + this.wind + pullX) * dt, L + 4, R - 4);
+    const ny = Phaser.Math.Clamp(this.spark.y + (dy * sp + pullY) * dt, TOP + 4, BOT - 4);
     this.spark.setPosition(nx, ny).setScale(slow ? 0.7 : 1);
     if (this.invuln > 0) {
       this.invuln -= dt * 1000;

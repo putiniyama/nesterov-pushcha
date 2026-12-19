@@ -5,6 +5,7 @@ import { Sfx } from './sfx';
 /** Печатает строку по буквам в текстовый объект. ПРОБЕЛ во время печати — допечатать сразу. */
 export class Typewriter {
   private timer?: Phaser.Time.TimerEvent;
+  private pauseTimer?: Phaser.Time.TimerEvent;
   private full = '';
   private shown = 0;
   done = true;
@@ -13,6 +14,8 @@ export class Typewriter {
 
   start(str: string, onDone?: () => void): void {
     this.timer?.remove();
+    this.pauseTimer?.remove();
+    this.pauseTimer = undefined;
     this.full = str;
     this.shown = 0;
     this.done = false;
@@ -31,7 +34,11 @@ export class Typewriter {
         } else if (ch === '.' || ch === ',' || ch === '?' || ch === '!') {
           // небольшая пауза на знаках препинания
           this.timer!.paused = true;
-          this.scene.time.delayedCall(ch === ',' ? 90 : 200, () => { if (this.timer) this.timer.paused = false; });
+          this.pauseTimer?.remove();
+          this.pauseTimer = this.scene.time.delayedCall(ch === ',' ? 90 : 200, () => {
+            this.pauseTimer = undefined;
+            if (this.timer) this.timer.paused = false;
+          });
         }
       },
     });
@@ -52,9 +59,12 @@ export class Typewriter {
     this.done = true;
     this.timer?.remove();
     this.timer = undefined;
+    this.pauseTimer?.remove();
+    this.pauseTimer = undefined;
   }
 
   destroy(): void {
     this.timer?.remove();
+    this.pauseTimer?.remove();
   }
 }

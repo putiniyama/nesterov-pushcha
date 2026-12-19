@@ -371,7 +371,28 @@ export function exclaim(): PixelGrid {
   return g.outline();
 }
 
-export function itemIcon(kind: 'pie' | 'berries' | 'feather' | 'horseshoe' | 'stamp'): PixelGrid {
+export function itemIcon(kind: 'pie' | 'berries' | 'feather' | 'horseshoe' | 'stamp' | 'loupe' | 'horn' | 'page'): PixelGrid {
+  if (kind === 'loupe') {
+    const g = new PixelGrid(11, 11);
+    g.rect(2, 1, 5, 5, P.water2).rect(3, 2, 3, 3, P.moon).set(3, 2, P.white);
+    g.rect(2, 0, 5, 1, P.goldDark).rect(2, 6, 5, 1, P.goldDark).rect(1, 1, 1, 5, P.goldDark).rect(7, 1, 1, 5, P.goldDark);
+    seg(g, 6, 6, 9, 9, P.woodDark, 2);
+    g.set(7, 7, P.wood);
+    return g.outline();
+  }
+  if (kind === 'horn') {
+    const g = new PixelGrid(11, 11);
+    seg(g, 2, 2, 5, 7, P.gold, 2);
+    seg(g, 5, 7, 8, 5, P.goldDark, 2);
+    g.rect(7, 2, 3, 4, P.gold).set(8, 3, P.ink).set(2, 1, P.moon);
+    return g.outline();
+  }
+  if (kind === 'page') {
+    const g = new PixelGrid(11, 11);
+    g.rect(2, 1, 7, 9, P.paper).rect(7, 1, 2, 2, P.paperDark).set(8, 1, null);
+    g.rect(3, 4, 4, 1, P.pencil).rect(3, 6, 5, 1, P.pencil).rect(3, 8, 3, 1, P.pencil);
+    return g.outline();
+  }
   const g = new PixelGrid(9, 7);
   if (kind === 'stamp') {
     g.rect(1, 0, 7, 7, P.paper);

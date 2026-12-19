@@ -127,8 +127,8 @@ export class PondsScene extends BaseScene {
       this.busy = true;
       this.time.delayedCall(450, () => this.afterBattle(this.ret!));
     } else if (!this.flag('ponds_hello')) {
+      this.busy = true;
       this.time.delayedCall(600, () => {
-        this.busy = true;
         this.say([[NARR, isBadRoute(s) ? T.helloBad : T.hello]], () => { setFlag(s, 'ponds_hello'); this.save(); this.busy = false; });
       });
     }
@@ -361,7 +361,7 @@ export class PondsScene extends BaseScene {
       const left = pile.filter((i) => !order.includes(i));
       if (left.length === 1) { order.push(left[0]); this.checkPoem(order); return; }
       this.say([[NARR, order.length ? T.deskNext : T.deskStart]], () => {
-        this.choice.show(left.map((i) => POEM_SHORT[i]), (k) => { order.push(left[k]); Sfx.sketch(); next(); }, 112);
+        this.choice.show(left.map((i) => POEM_SHORT[i]), (k) => { order.push(left[k]); Sfx.sketch(); next(); }, 112, '', () => { this.busy = false; });
       });
     };
     next();

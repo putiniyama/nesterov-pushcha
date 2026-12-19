@@ -269,7 +269,9 @@ export class OpushkaScene extends BaseScene {
       this.choice.show([OPUSHKA.offerYes, OPUSHKA.offerNo], (i) => {
         if (i === 0) this.encounter();
         else this.talk([[TIM, OPUSHKA.declined]], () => { this.busy = false; });
-      }, 133, 'Начать тренировку?');
+      }, 133, 'Начать тренировку?', () => {
+        this.talk([[TIM, OPUSHKA.declined]], () => { this.busy = false; });
+      });
     });
   }
 
