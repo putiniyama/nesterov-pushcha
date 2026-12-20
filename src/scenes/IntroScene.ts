@@ -4,15 +4,17 @@ import { BaseScene, Action } from './BaseScene';
 import { W, H } from '../config';
 import { P, hex } from '../art/palette';
 import { INTRO } from '../data/story';
-const captions = ['НЕСТЕРОВ','НАД ГОРОДОМ','ВИШТЫНЕЦКОЕ ОЗЕРО','СЕРЫЙ ТУМАН','ВОКЗАЛ  ·  6:47','СКЕТЧБУК НИКИ'];
 import { Typewriter } from '../ui/Typewriter';
 import { Sfx } from '../ui/sfx';
+
+const captions = ['НЕСТЕРОВ', 'ИМЕНА И ПАМЯТЬ', 'ВИШТЫНЕЦКОЕ ОЗЕРО', 'СЕРЫЙ ТУМАН', 'ВОКЗАЛ  ·  6:47', 'СКЕТЧБУК НИКИ'];
+const FRAME_W = 214;
+const FRAME_H = 120;
 
 /** Кадр 2: пролог. ПРОБЕЛ — дальше, удержание ESC — пропустить. */
 export class IntroScene extends BaseScene {
   private idx = 0;
   private img!: Phaser.GameObjects.Image;
-  private dial!: Phaser.GameObjects.Image;
   private label!: Phaser.GameObjects.Text;
   private body!: Phaser.GameObjects.Text;
   private tw!: Typewriter;
@@ -23,17 +25,30 @@ export class IntroScene extends BaseScene {
 
   constructor() { super('Intro'); }
 
-  preload() { loadArt(this, 'platform','arrival','mist','homecoming'); }
+  preload() {
+    loadArt(this, 'night_ponds_hd', 'intro_0', 'intro_1', 'intro_2', 'intro_3', 'intro_4', 'intro_5');
+  }
 
   create(): void {
     this.setup(P.ink);
-    this.idx=0;
-    this.escAt=0;
-    this.img=this.add.image(160,75,'arrival','0');
-    this.dial=this.add.image(159,67,'station_dial').setDisplaySize(93,93);
-    this.add.image(160,90,'intro_scrim').setDisplaySize(W,H);
-    this.label=this.text(14,119,'',{size:6,color:P.gold,shadow:P.ink});
-    this.body=this.text(14,131,'',{size:8,wrap:292,lineSpacing:2,color:P.white,shadow:P.ink});
+    this.nightBackdrop('title_bg', 0.28);
+    this.idx = 0;
+    this.escAt = 0;
+
+    const x = Math.round((W - FRAME_W) / 2);
+    const y = 6;
+    const frame = this.add.graphics();
+    frame.fillStyle(hex(P.paperDark), 1).fillRect(x - 2, y - 2, FRAME_W + 4, FRAME_H + 4);
+    frame.fillStyle(hex(P.ink), 1).fillRect(x - 1, y - 1, FRAME_W + 2, FRAME_H + 2);
+    frame.fillStyle(hex(P.gold), 0.9);
+    frame.fillRect(x - 2, y - 2, 4, 1).fillRect(x - 2, y - 2, 1, 4);
+    frame.fillRect(x + FRAME_W - 2, y - 2, 4, 1).fillRect(x + FRAME_W + 1, y - 2, 1, 4);
+    frame.fillRect(x - 2, y + FRAME_H + 1, 4, 1).fillRect(x - 2, y + FRAME_H - 2, 1, 4);
+    frame.fillRect(x + FRAME_W - 2, y + FRAME_H + 1, 4, 1).fillRect(x + FRAME_W + 1, y + FRAME_H - 2, 1, 4);
+
+    this.img = this.add.image(x, y, 'intro_0').setOrigin(0, 0).setDisplaySize(FRAME_W, FRAME_H);
+    this.label = this.text(18, y + FRAME_H + 4, '', { size: 6, color: P.gold, shadow: P.ink });
+    this.body = this.text(18, y + FRAME_H + 14, '', { size: 8, wrap: W - 36, lineSpacing: 2, color: P.white, shadow: P.ink });
     this.tw = new Typewriter(this, this.body, 0.9);
     this.next = this.text(W - 14, H - 6, 'ПРОБЕЛ', { size: 5, color: P.gold, origin: [1, 1] }).setVisible(false);
     this.blink(this.next);
@@ -50,19 +65,10 @@ export class IntroScene extends BaseScene {
   }
 
   private showSlide(): void {
-    this.tweens.killTweensOf([this.img,this.dial]);
-    const shots=[
-      ['platform','station'],['platform','railway'],['arrival','2'],
-      ['mist','3'],['platform','clock'],['homecoming','sketch'],
-    ];
-    const [key,frame]=shots[this.idx];
-    this.img.setTexture(key,frame).setAlpha(0);
-    const scale = Math.max(324/this.img.width,140/this.img.height);
-    this.img.setScale(scale).setY(this.idx===3?68:77);
-    this.dial.setVisible(this.idx===4).setAlpha(0);
-    this.dial.setPosition(147,71).setDisplaySize(95,95);
-    this.tweens.add({targets:[this.img,this.dial],alpha:1,duration:380});
-    this.label.setText('0'+(this.idx+1)+'   /   '+captions[this.idx]);
+    this.tweens.killTweensOf(this.img);
+    this.img.setTexture(`intro_${this.idx}`).setDisplaySize(FRAME_W, FRAME_H).setAlpha(0);
+    this.tweens.add({ targets: this.img, alpha: 1, duration: 400, ease: 'Quad.easeOut' });
+    this.label.setText('0' + (this.idx + 1) + '   /   ' + captions[this.idx]);
     this.next.setVisible(false);
     this.tw.start(INTRO[this.idx], () => this.next.setVisible(true));
     // точки прогресса

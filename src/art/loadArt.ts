@@ -39,6 +39,7 @@ export function loadArt(scene: Phaser.Scene, ...keys: string[]) {
   });
   for (const key of pending) {
     if (key==='night_ponds_hd') scene.load.image(key, import.meta.env.BASE_URL + 'art/night-ponds.png');
+    else if (key.startsWith('intro_') || key.startsWith('hero_')) scene.load.image(key, import.meta.env.BASE_URL + 'art/' + key + '.jpg');
     else scene.load.image(key, import.meta.env.BASE_URL + 'art/' + key + '.png');
   }
 }
