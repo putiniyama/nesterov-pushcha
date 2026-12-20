@@ -21,6 +21,7 @@ import { PondsScene } from './scenes/PondsScene';
 import { BridgeScene } from './scenes/BridgeScene';
 import { setupTouch } from './ui/touch';
 import { setupDisplaySettings } from './ui/displaySettings';
+import { setupMobileViewport, attachPhaserLandscape } from './ui/mobileLandscape';
 
 // Прокрутку страницы пробелом и стрелками гасит сам Phaser — см. GAME_CAPTURE в BaseScene.
 // Свой обработчик с preventDefault здесь вешать нельзя: он срабатывает раньше Phaser,
@@ -52,11 +53,14 @@ async function start(): Promise<void> {
     scene: [BootScene, TitleScene, IntroScene, QuestionScene, SelectScene, DetailScene, MapScene, AlbumScene, JournalScene, RevisitScene, LocationIntroScene, OpushkaScene, TowerScene, PolyanaScene, PondsScene, BridgeScene, JourneyScene, BattleScene, EndingScene],
   });
 
+  attachPhaserLandscape(game);
+
   // Доступ к игре из консоли браузера: удобно отлаживать и прогонять сцены.
   // Только в режиме разработки — в собранную игру это не попадает.
   if (import.meta.env.DEV) (window as Window & { game?: Phaser.Game }).game = game;
 }
 
+setupMobileViewport();
 setupDisplaySettings();
 setupTouch();
 void start();

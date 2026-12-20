@@ -1,14 +1,19 @@
 import { Sfx, unlockAudio } from './sfx';
+import { isMobileTouch, lockLandscapeOrientation } from './mobileLandscape';
+import { isTouchPadVisible, setTouchPadVisible } from './touch';
 
 export function setupDisplaySettings(): void {
   const shell = document.querySelector<HTMLElement>('#game-shell')!;
   const root = document.querySelector<HTMLElement>('#game-settings')!;
   const settings = document.querySelector<HTMLButtonElement>('#settings-toggle')!;
+  const quickFs = document.querySelector<HTMLButtonElement>('#quick-fs');
   const panel = document.querySelector<HTMLElement>('#settings-panel')!;
   const fullscreen = document.querySelector<HTMLButtonElement>('#fullscreen-toggle')!;
   const fullscreenLabel = fullscreen.querySelector<HTMLElement>('.item-label')!;
   const sound = document.querySelector<HTMLButtonElement>('#sound-toggle')!;
   const soundLabel = sound.querySelector<HTMLElement>('.item-label')!;
+  const touchToggle = document.querySelector<HTMLButtonElement>('#touch-toggle');
+  const touchLabel = touchToggle?.querySelector<HTMLElement>('.item-label');
   const status = document.querySelector<HTMLElement>('#fullscreen-status')!;
   let switching = false;
   const warning = document.getElementById('save-warning')!;
@@ -31,11 +36,18 @@ export function setupDisplaySettings(): void {
   }
 
   function refresh(): void {
-    fullscreenLabel.textContent = document.fullscreenElement === shell
+    const inFs = document.fullscreenElement === shell;
+    fullscreenLabel.textContent = inFs
       ? 'Выйти из полного экрана'
       : 'Полный экран';
     fullscreen.disabled = !document.fullscreenEnabled;
+    if (quickFs) {
+      quickFs.hidden = !document.fullscreenEnabled || inFs;
+    }
     soundLabel.textContent = Sfx.isMuted() ? 'Звук: выкл' : 'Звук: вкл';
+    if (touchLabel) {
+      touchLabel.textContent = isTouchPadVisible() ? 'Кнопки: вкл' : 'Кнопки: выкл';
+    }
   }
 
   function toggleSound(): void {
@@ -55,8 +67,12 @@ export function setupDisplaySettings(): void {
     switching = true;
     message('');
     try {
-      if (document.fullscreenElement === shell) await document.exitFullscreen();
-      else await shell.requestFullscreen();
+      if (document.fullscreenElement === shell) {
+        await document.exitFullscreen();
+      } else {
+        await shell.requestFullscreen();
+        if (isMobileTouch()) void lockLandscapeOrientation();
+      }
       showPanel(false);
       shell.focus({ preventScroll: true });
     } catch {
@@ -71,6 +87,12 @@ export function setupDisplaySettings(): void {
   for (const type of ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'mousemove']) {
     root.addEventListener(type, (event) => event.stopPropagation());
   }
+
+  quickFs?.addEventListener('click', () => {
+    unlockAudio();
+    Sfx.confirm();
+    void toggleFullscreen();
+  });
 
   settings.addEventListener('click', () => {
     unlockAudio();
@@ -100,7 +122,15 @@ export function setupDisplaySettings(): void {
     toggleSound();
     shell.focus({ preventScroll: true });
   });
+  touchToggle?.addEventListener('click', () => {
+    unlockAudio();
+    Sfx.confirm();
+    setTouchPadVisible(!isTouchPadVisible());
+    refresh();
+    shell.focus({ preventScroll: true });
+  });
   document.addEventListener('fullscreenchange', refresh);
+  window.addEventListener('resize', refresh);
   window.addEventListener('keydown', event => {
     const fsShortcut = !event.ctrlKey && !event.metaKey && !event.shiftKey &&
       ((!event.altKey && event.code === 'KeyF') || (event.altKey && event.code === 'Enter'));
