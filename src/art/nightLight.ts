@@ -1,3 +1,4 @@
+import { hash } from './pixels';
 import { P } from './palette';
 
 /** Мягкий ореол вокруг освещённых окон; растрируется один раз вместе с фоном. */
@@ -25,4 +26,15 @@ export function moonWash(ctx: CanvasRenderingContext2D): void {
   depth.addColorStop(1, '#101e392d');
   ctx.fillStyle = depth;
   ctx.fillRect(0, 0, width, height);
+}
+
+/** Широкие полосы света между кронами и отдельные травинки. */
+export function meadowAt(x: number, y: number, seed: number): string {
+  const n = hash(x, y, seed);
+  const band = Math.sin(x*.054+y*.089)+.7*Math.sin(x*.104-y*.043)+.42*Math.sin(x*.17+y*.26);
+  const hue = seed===1 ? ['#163333','#224740','#365943','#5a7446','#869452']
+    : seed===85 ? ['#293b40','#345147','#496653','#697952','#979355']
+    : ['#182e40','#244448','#315958','#506f61','#739580'];
+  const value = band + (n-.5)*.39 + (n>.97 ? 1.1 : 0);
+  return hue[value < -1.15 ? 0 : value < -.24 ? 1 : value < .94 ? 2 : value < 1.8 ? 3 : 4];
 }

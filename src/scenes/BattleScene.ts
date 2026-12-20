@@ -1,6 +1,14 @@
+import { loadArt } from '../art/loadArt';
+import { beakTip } from '../art/stork';
+import { edge, type Frame } from '../art/spriteInk';
+import {mercyGain, Trial, trials, challengeFor, battleStats, crosses, critical, finalAttacks, type Key} from '../data/combat';
+import {TrialView} from '../ui/TrialView';
+import {difficulty, shield, memorySkills, phaseHints} from '../data/memory';
+import { keepers } from '../data/journey';
+import { isBadRoute, setFlag } from '../state/GameState';
 import Phaser from 'phaser';
 import { BaseScene, Action, drawPanel } from './BaseScene';
-import { W, H } from '../config';
+import { W } from '../config';
 import { P, hex } from '../art/palette';
 import { ENEMIES, EnemyInfo, ActInfo, TUTORIAL, MemberId, AttackId, CALL_STORK } from '../data/battles';
 import { ITEMS } from '../data/items';
@@ -36,9 +44,9 @@ const CMDS: { id: Cmd; label: string }[] = [
   { id: 'defend', label: 'ЗАЩИТА' },
 ];
 
-type Mode = 'busy' | 'dialog' | 'text' | 'cmd' | 'list' | 'bar' | 'dodge';
+type Mode = 'busy' | 'dialog' | 'text' | 'cmd' | 'list' | 'bar' | 'dodge' | 'trial';
 
-interface Plan { cmd: Cmd; act?: ActInfo; item?: string; itemTarget?: number }
+interface Plan { cmd: Cmd; act?: ActInfo; item?: string; itemTarget?: number; spent?: boolean; slot?: number }
 
 interface Member {
   id: MemberId;
@@ -48,11 +56,11 @@ interface Member {
   maxHp: number;
   atk: number;
   def: number;
-  tex: 'nikab' | 'storkb';
+  tex: string;
   spr: Phaser.GameObjects.Sprite;
-  home: { x: number; y: number };
   defending: boolean;
   plan?: Plan;
+  recover?: Phaser.Time.TimerEvent;
 }
 
 interface ListItem { label: string; color?: string; desc?: string }
@@ -82,9 +90,7 @@ interface SpawnOpts { vx?: number; vy?: number; ay?: number; ax?: number; w: num
 
 const BOX = { x: 118, y: 40, w: 84, h: 62 };
 /** Полоска удара: бегунок едет справа налево; жёлтая рамка — крит. */
-const BAR_SPEED = 118;
 const ZONE_X = 40;
-const ZONE_W = 11;
 /** Скорость Искры: обычная и с зажатой C / CTRL. */
 const SPARK_SPEED = 72;
 const SPARK_SLOW = 30;
@@ -96,6 +102,12 @@ export class BattleScene extends BaseScene {
   private enemy!: EnemyInfo;
   private enemyHp = 0;
   private mercy = 0;
+  private foeGauge!: Phaser.GameObjects.Graphics;
+  private magic = 0;
+  private intent!: Phaser.GameObjects.Text;
+  private intentBar!: Phaser.GameObjects.Rectangle;
+  private foeLabel!: Phaser.GameObjects.Text;
+  private faceTimer?: Phaser.Time.TimerEvent;
   private enemySpr!: Phaser.GameObjects.Sprite;
   private members: Member[] = [];
   private mode: Mode = 'busy';
@@ -138,6 +150,17 @@ export class BattleScene extends BaseScene {
   /** Сколько раз задели Искру за текущий ход врага. */
   private turnHits = 0;
   /** Сложность врага: множители скорости снарядов и частоты атак (растут от локации к локации). */
+  private pace = difficulty(0,false);
+  private stats=battleStats(0,false);
+  private guardian=false;
+  private trial?:Trial;
+  private trialView?:TrialView;
+  private trialResolve?:()=>void;
+  private protectedByAlbum = false;
+  private skills=memorySkills();
+  private focus=0;
+  private focusBar?:Phaser.GameObjects.Rectangle;
+  private rescued=false;
   private spd = 1;
   private rate = 1;
 
@@ -164,14 +187,30 @@ export class BattleScene extends BaseScene {
     this.cfg = data?.enemy ? data : { enemy: 'scarecrow', training: true, returnTo: 'Opushka' };
   }
 
+  preload() { loadArt(this, 'arenas'); }
+
   create(): void {
     this.setup('#0d0b14');
     this.enemy = ENEMIES[this.cfg.enemy];
     this.enemyHp = this.enemy.hp;
-    const tier = this.cfg.training ? 0 : this.enemy.tier ?? 0;
-    this.spd = 1 + 0.1 * tier;
-    this.rate = 1 + 0.07 * tier;
-    this.mercy = 0;
+    const state = Session.save;
+    const id = this.chapterId;
+    const guardian = keepers.includes(this.enemy.id) || ['vane','stallion','letter','rail'].includes(this.enemy.id);
+    this.guardian=guardian;
+    this.stats=battleStats(id,guardian);
+    this.trial=undefined;
+    this.trialView=undefined;
+    this.trialResolve=undefined;
+    this.tele=[];
+    this.pace = difficulty(id,guardian,state?.completed.filter(c=>c==='spare').length);
+    this.spd = this.pace.speed;
+    this.rate = this.pace.rate;
+    this.skills=memorySkills(state??undefined);
+    this.rescued=false;
+    this.focusBar=undefined;
+    this.protectedByAlbum = !!state && shield(state,id);
+    this.mercy = state && hasFlag(state,'gift_case') ? 10 : 0;
+    if (this.enemy.id === 'surveyor' && state && isBadRoute(state)) setFlag(state,'locked_eraser');
     this.mode = 'busy';
     this.members = [];
     this.bullets = [];
@@ -198,24 +237,26 @@ export class BattleScene extends BaseScene {
     this.turnHits = 0;
 
     this.drawBackground();
-    const keeper = this.enemy.sprite ?? 'scarecrow';
-    if (this.textures.exists('keeper_portraits') && this.textures.get('keeper_portraits').has(keeper)) {
-      this.panel(W - 39, 3, 36, 36, P.ink, P.fogLight).setDepth(12);
-      this.add.image(W - 21, 21, 'keeper_portraits', keeper).setDisplaySize(32, 32).setDepth(13);
-    }
-
+    const art='boss_'+this.enemy.id;
+    this.faceTimer=undefined;
     // герои: Тимофей в бою, только пока он рядом (после ухода гида Ника дерётся одна)
-    const nika = HEROES[0];
-    this.members.push(this.makeMember('nika', nika.name, P.coat, nika.stats.hp, nika.stats.atk, nika.stats.def, 'nikab', { x: 98, y: 104 }));
+    const nika = HEROES.find(h=>h.id===save?.heroId) ?? HEROES[0];
+    this.magic = this.cfg.training ? 0 : nika.stats.mag;
+    this.members.push(this.makeMember('nika', nika.name, P.coat, nika.stats.hp, nika.stats.atk, nika.stats.def, nika.id+'b', { x: 98, y: 104 }));
     if (this.cfg.training || !save || save.guide.present) {
-      this.members.push(this.makeMember('stork', 'Тимофей', P.beak, 70, 6, 3, 'storkb', { x: 60, y: 115 }));
+      this.members.push(this.makeMember('stork', 'Тимофей', P.beak, 70, 6, 3, 'storkb', { x: 40, y: 115 }));
     }
 
-    // враг
-    this.add.ellipse(ENEMY_HOME.x, ENEMY_HOME.y, 34, 6, hex(P.ink), 0.6);
-    this.enemySpr = this.add.sprite(ENEMY_HOME.x, ENEMY_HOME.y, this.enemy.sprite ?? 'scarecrow', 'idle').setOrigin(0.5, 1).setAlpha(0);
-    this.tweens.add({ targets: this.enemySpr, alpha: 1, duration: 500 });
-    this.tweens.add({ targets: this.enemySpr, angle: { from: -1.5, to: 1.5 }, duration: 1600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    const width=['deer','stallion','wolf','catfish','rail'].includes(this.enemy.id)?54:38;
+    this.contact(ENEMY_HOME.x,ENEMY_HOME.y,width);
+    this.enemySpr=this.add.sprite(ENEMY_HOME.x,ENEMY_HOME.y,art,'idle').setOrigin(.5,1).setDepth(9);
+    this.enemyPose('idle');
+
+    this.foeGauge=this.add.graphics().setDepth(22);
+    this.foeLabel=this.text(9,5,'',{size:6.6,color:P.paper,shadow:P.ink}).setDepth(23);
+    this.intentBar=this.add.rectangle(300,3,1,21,0x091423,.92).setOrigin(1,0).setDepth(22);
+    this.intent=this.text(295,5,'',{size:6.4,color:P.paper,align:'right',origin:[1,0],lineSpacing:1}).setDepth(23);
+    this.drawFoeGauge();
 
     // нижняя панель
     this.cardGfx = this.add.graphics().setDepth(30);
@@ -227,6 +268,20 @@ export class BattleScene extends BaseScene {
     });
     this.cmdGfx = this.add.graphics().setDepth(30);
     this.cmdTexts = CMDS.map((c, i) => this.text(4 + i * 63 + 30, 136, c.label, { size: 6, origin: [0.5, 0] }).setDepth(31));
+    CMDS.forEach((_,i)=>{
+      this.add.zone(4+i*63,134,60,13).setOrigin(0).setDepth(32)
+        .setInteractive({useHandCursor:true}).on('pointerdown',()=>{
+          if (this.leaving || this.mode!=='cmd') return;
+          this.cmdSel = i;
+          this.onDown('confirm',{repeat:false});
+        });
+    });
+    this.add.zone(4,TEXT_Y,W-8,29).setOrigin(0).setDepth(30).setInteractive()
+      .on('pointerdown',()=>{
+        if (!this.leaving && (this.mode==='text' || this.mode==='bar' || this.beatInput)) {
+          this.onDown('confirm',{repeat:false});
+        }
+      });
     this.panel(4, TEXT_Y, W - 8, 29, P.ink, P.paper, 1).setDepth(30);
     this.boxText = this.text(12, TEXT_Y + 5, '', { size: 7, wrap: W - 28, lineSpacing: 1 }).setDepth(31);
     this.boxTw = new Typewriter(this, this.boxText, 1, true);
@@ -240,7 +295,7 @@ export class BattleScene extends BaseScene {
     this.windTxt = this.text(BOX.x + BOX.w / 2, BOX.y - 3, '', { size: 6, color: P.fogLight, origin: [0.5, 1] }).setDepth(44).setVisible(false);
     this.wind = 0;
 
-    this.dialog = new DialogBox(this, 4);
+    this.dialog = new DialogBox(this, 122);
     this.refreshCards();
     this.refreshCmds();
 
@@ -257,80 +312,35 @@ export class BattleScene extends BaseScene {
 
   private clearHeld(): void { this.held.clear(); }
 
-  private makeMember(id: MemberId, name: string, color: string, hp: number, atk: number, def: number, tex: 'nikab' | 'storkb', home: { x: number; y: number }): Member {
-    this.add.ellipse(home.x, home.y, 18, 4, hex(P.ink), 0.6);
-    const spr = this.add.sprite(home.x - 70, home.y, tex, 'idle0').setOrigin(0.5, 1).setDepth(home.y / 10);
-    spr.play(`${tex}-idle`);
-    this.tweens.add({ targets: spr, x: home.x, duration: 450, delay: id === 'nika' ? 0 : 120, ease: 'Quad.easeOut' });
-    return { id, name, color, hp, maxHp: hp, atk, def, tex, spr, home, defending: false };
+  private contact(x:number,y:number,width:number){
+    this.add.ellipse(x,y-1,width+9,7,0x081123,.40).setDepth(7);
+    this.add.ellipse(x,y-1,width,3,0x090c1b,.82).setDepth(7);
+  }
+
+  private makeMember(id: MemberId, name: string, color: string, hp: number, atk: number, def: number, tex: string, home: { x: number; y: number }): Member {
+    this.contact(home.x-2,home.y,id==='nika'?28:22);
+    const spr=this.add.sprite(home.x,home.y,tex,'idle').setOrigin(.5,1).setDepth(home.y/10).play(tex+'-rest');
+    return { id, name, color, hp, maxHp: hp, atk, def, tex, spr, defending: false };
+  }
+
+  private get chapterId(){
+    if(this.cfg.training)return 0;
+    const scene=['Opushka','Tower','Polyana','Ponds','Bridge'].indexOf(this.cfg.returnTo);
+    if(scene>=0)return scene;
+    const id=this.cfg.returnData?.id;
+    return typeof id==='number' && id>=5 && id<=8?id:Session.save?.current??0;
   }
 
   private drawBackground(): void {
-    if (this.enemy.ground === 'bridge') {
-      this.add.image(-165, 0, 'bridge_view').setOrigin(0);
-      this.add.rectangle(0, 118, W, H - 118, hex(P.ink)).setOrigin(0);
-      return;
-    }
-    if (this.enemy.ground !== 'garden' && this.textures.exists('battle_views')) {
-      const view = this.enemy.ground === 'roof' ? 'roof' : this.enemy.tier === 2 ? 'paddock' : 'forest';
-      this.add.image(0, 0, 'battle_views', view + '_arena').setOrigin(0).setDisplaySize(W, 118);
-      return;
-    }
-    if (this.enemy.ground === 'garden' && this.textures.exists('night_ponds_hd')) {
-      this.add.image(W / 2, 59, 'night_ponds_hd').setDisplaySize(W, H).setAlpha(0.86);
-      return;
-    }
-    const g = this.add.graphics();
-    g.fillStyle(hex(P.ink), 1).fillRect(0, 0, W, H);
-    g.fillStyle(hex(P.sky1)).fillRect(0, 24, W, 72);
-    g.fillStyle(hex(P.sky2)).fillRect(0, 52, W, 44);
-    for (let i = 0; i < 44; i++) {
-      g.fillStyle(hex(P.fogLight), 0.65).fillRect((i * 73) % W, (i * 31) % 46, 1, 1);
-    }
-    g.fillStyle(hex(P.water), 0.65).fillCircle(222, 27, 11);
-    g.fillStyle(hex(P.moon)).fillCircle(222, 27, 8);
-    for (let x = -6; x < W; x += 8) {
-      const top = 56 + Math.round(5 * Math.sin(x / 23));
-      g.fillStyle(hex(P.night2)).fillTriangle(x - 5, 80, x + 3, top, x + 11, 80);
-    }
-    g.fillStyle(hex(P.forest3)).fillRect(0, 80, W, 16);
-    if (this.enemy.ground === 'roof') {
-      // Вид с башни на крыши Нестерова и огни вдоль железной дороги.
-      for (let x = -8; x < W; x += 26) {
-        const y = 74 + Math.round(4 * Math.sin(x / 16));
-        g.fillStyle(hex(P.ink2)).fillRect(x, y, 19, 16).fillTriangle(x - 2, y, x + 8, y - 7, x + 21, y);
-        g.fillStyle(hex(P.goldDark)).fillRect(x + 4, y + 4, 2, 3);
-      }
-      g.fillStyle(hex(P.metal)).fillRect(0, 91, W, 1);
-      // настил на верхушке башни
-      g.fillStyle(hex(P.metalDark), 1).fillRect(0, 96, W, 22);
-      g.fillStyle(hex(P.metalLight), 1).fillRect(0, 96, W, 1);
-      for (let x = 0; x < W; x += 12) {
-        g.fillStyle(hex(P.ink3), 1).fillRect(x, 97, 1, 21);
-        g.fillStyle(hex(P.metal), 1).fillRect(x + 3, 99, 1, 1).fillRect(x + 3, 114, 1, 1);
-      }
-    } else if (this.enemy.ground === 'garden') {
-      // Силуэт белой кирхи Чистых Прудов на дальнем берегу.
-      g.fillStyle(hex(P.fog)).fillRect(34, 65, 24, 13).fillRect(30, 55, 7, 23);
-      g.fillStyle(hex(P.ink2)).fillTriangle(28, 55, 33, 42, 39, 55).fillTriangle(33, 66, 45, 59, 61, 66);
-      g.fillStyle(hex(P.waterDark)).fillRect(0, 79, W, 17);
-      for (let i = 0; i < 7; i++) {
-        g.fillStyle(hex(P.water2)).fillRect(214 + (i * 7) % 11, 80 + i * 2, 3 + i, 1);
-      }
-      // садовая дорожка у пруда: гравий и полоска воды
-      g.fillStyle(hex(P.road), 1).fillRect(0, 96, W, 22);
-      g.fillStyle(hex(P.meadowDark), 1).fillRect(0, 96, W, 2);
-      for (let x = 0; x < W; x += 4) g.fillStyle(hex(P.dirtDark), 1).fillRect(x + ((x * 5) % 3), 100 + ((x * 7) % 15), 1, 1);
-      g.fillStyle(hex(P.waterDark), 1).fillRect(0, 114, W, 4);
-    } else {
-      // земля
-      g.fillStyle(hex(P.forest3), 1).fillRect(0, 96, W, 22);
-      g.fillStyle(hex(P.meadowDark), 1).fillRect(0, 96, W, 1);
-      for (let x = 0; x < W; x += 3) g.fillStyle(hex(P.forest), 1).fillRect(x, 97 + ((x * 7) % 5), 1, 1);
+    const id=this.chapterId;
+    this.add.image(160,34,'arenas',String(id)).setDisplaySize(326,182);
+    this.add.rectangle(160,59,320,118,0x091528,.27);
+    this.add.rectangle(160,149,320,62,0x0b1423);
+    for(let i=0;i<22;i++){
+      const mote=this.add.rectangle((i*71)%320,35+i*37%81,1,1,i%3?0xffdc92:0xffffff,.74);
+      this.tweens.add({targets:mote,x:mote.x+8,y:mote.y-15,alpha:0,duration:1400+i*119,yoyo:true,repeat:-1});
     }
   }
-
-  // ---------- общий ход боя ----------
 
   private async run(): Promise<void> {
     await this.delay(600);
@@ -356,7 +366,13 @@ export class BattleScene extends BaseScene {
       this.boxTw.destroy();
       this.boxText.setText('');
       this.advanceHint.setVisible(false);
-      this.dialog.show({ name: GUIDE_NAME, portrait: 'portrait_stork', pitch: 0.75 }, lines, () => { this.mode = prev; res(); });
+      // Во время реплик гида команды недоступны. Оставляем обоих героев и шкалу пощады на виду.
+      const cover=this.add.rectangle(0,118,W,62,hex(P.ink)).setOrigin(0).setDepth(99);
+      this.dialog.show({ name: GUIDE_NAME, portrait: 'portrait_stork', pitch: 0.75 }, lines, () => {
+        cover.destroy();
+        this.mode = prev;
+        res();
+      });
     });
   }
 
@@ -435,7 +451,7 @@ export class BattleScene extends BaseScene {
     while (i >= 0 && this.members[i].hp <= 0) i--;
     if (i < 0) return;
     const m = this.members[i];
-    if (m.plan?.item) this.items.push(m.plan.item); // вернуть отложенную вещь
+    if (m.plan?.item) this.items.splice(m.plan.slot??this.items.length,0,m.plan.item); // вернуть отложенную вещь
     m.plan = undefined;
     this.memberIdx = i;
     this.mode = 'cmd';
@@ -465,9 +481,13 @@ export class BattleScene extends BaseScene {
         await this.tut('act');
         const save = Session.save;
         const acts = this.enemy.acts.filter((a) => a.who === m.id && (!a.need || (!!save && hasFlag(save, a.need))));
+        if(m.id==='nika' && save?.heroId==='musician') acts.push({
+          name:'Сыграть мелодию',who:'nika',mercy:40,repeatMercy:25,rhythm:true,lines:['Карандаш попадает в такт. Противник прислушивается.'],
+        });
         if (m.id === 'nika' && !this.cfg.training && save && !save.guide.present && save.guide.gone === 'farewell') acts.push(CALL_STORK);
+        if(!acts.length){back();this.boxTw.start('У Тимофея здесь нет особого действия. Выбери другую команду.');return;}
         this.openList(this.enemyRows(), () => {
-          this.openList(acts.map((a) => ({ label: a.name, desc: a.check ? 'Узнать о враге' : this.actsUsed.has(a.name) ? 'Уже было' : '' })),
+          this.openList(acts.map((a) => ({ label: a.name, desc: this.actionHint(a) })),
             (i) => this.plan({ cmd: 'act', act: acts[i] }), back);
         }, back);
         break;
@@ -480,7 +500,7 @@ export class BattleScene extends BaseScene {
         this.openList(list, (i) => {
           const id = this.items[i];
           if (id === 'ticket') {
-            if (this.cfg.training || ['scarecrow', 'vane', 'stallion', 'letter', 'rail'].includes(this.enemy.id)) {
+            if (this.cfg.training || keepers.includes(this.enemy.id) || ['scarecrow', 'vane', 'stallion', 'letter', 'rail'].includes(this.enemy.id)) {
               back(); this.boxTw.start('Хранитель преграждает путь. Сохрани билет для обычного боя.');
             } else {
               this.items.splice(i, 1);
@@ -494,12 +514,12 @@ export class BattleScene extends BaseScene {
           }
           if (ITEMS[id].mercy) {
             this.items.splice(i, 1);
-            this.plan({ cmd: 'item', item: id, itemTarget: this.memberIdx });
+            this.plan({ cmd: 'item', item: id, slot:i, itemTarget: this.memberIdx });
             return;
           }
           this.openList(this.members.map((t) => ({ label: t.name, color: t.color, desc: `HP ${t.hp}/${t.maxHp}` })), (ti) => {
-            this.items.splice(this.items.indexOf(id), 1); // откладываем, чтобы второй не взял ту же вещь
-            this.plan({ cmd: 'item', item: id, itemTarget: ti });
+            this.items.splice(i, 1); // откладываем, чтобы второй не взял ту же вещь
+            this.plan({ cmd: 'item', item: id, slot:i, itemTarget: ti });
           }, back);
         }, back);
         break;
@@ -513,6 +533,16 @@ export class BattleScene extends BaseScene {
         this.plan({ cmd: 'defend' });
         break;
     }
+  }
+
+  private actionHint(a:ActInfo): string {
+    if (a.check) return 'Узнать о враге';
+    if (a.run) return 'Беги рядом с жеребёнком';
+    const again = this.actsUsed.has(a.name);
+    if (a.callStork) return again ? 'Уже прилетал' : 'Лечение +'+a.callStork+'   Пощада +'+a.mercy+'%';
+    const gain = mercyGain(a,again,this.magic);
+    const prefix = a.rhythm ? 'В такт' : again ? 'Повтор' : 'Пощада';
+    return prefix+' +'+gain+'%'+(gain>a.mercy ? ' (магия +'+(gain-a.mercy)+')' : '');
   }
 
   private enemyRows(): ListItem[] {
@@ -532,8 +562,18 @@ export class BattleScene extends BaseScene {
     this.listPick = pick;
     this.listCancel = cancel;
     this.listTexts = items.map((it, i) => {
-      const col = i % 2, row = Math.floor(i / 2);
-      return this.text(16 + col * 100, TEXT_Y + 4 + row * 8, it.label, { size: 7, color: it.color ?? P.white }).setDepth(31);
+      const col = i % 2, row = Math.floor(i % 6 / 2);
+      const entry = this.text(16 + col * 100, TEXT_Y + 4 + row * 8, it.label, { size: 7, color: it.color ?? P.white }).setDepth(31);
+      entry.setInteractive({useHandCursor:true}).on('pointerdown',()=>{
+        if (this.leaving || this.mode!=='list' || !entry.visible) return;
+        this.listSel=i;
+        this.onDown('confirm',{repeat:false});
+      }).on('pointerover',()=>{
+        if (this.mode!=='list' || !entry.visible) return;
+        this.listSel=i;
+        this.refreshList();
+      });
+      return entry;
     });
     this.listDesc = this.text(W - 12, TEXT_Y + 6, '', { size: 5, color: P.fogLight, origin: [1, 0], align: 'right', wrap: 100 }).setDepth(31);
     this.listObjs = [...this.listTexts, this.listDesc];
@@ -544,10 +584,13 @@ export class BattleScene extends BaseScene {
   private refreshList(): void {
     this.listTexts.forEach((t, i) => {
       const it = this.listItems[i];
+      t.setVisible(Math.floor(i/6)===Math.floor(this.listSel/6));
       t.setText(`${i === this.listSel ? '>' : ' '} ${it.label}`);
       t.setColor(i === this.listSel && !it.color ? P.gold : it.color ?? P.paperDark);
     });
-    this.listDesc?.setText(this.listItems[this.listSel]?.desc ?? '');
+    const pages=Math.ceil(this.listItems.length/6);
+    const page=pages>1?'←  '+(1+Math.floor(this.listSel/6))+' / '+pages+'  →\n':'';
+    this.listDesc?.setText(page+(this.listItems[this.listSel]?.desc??''));
   }
 
   private clearList(): void {
@@ -572,22 +615,30 @@ export class BattleScene extends BaseScene {
       await this.tut('fight');
       await this.fightBars(fighters);
       for (const b of this.bars) {
-        if (this.ended) break;
+        if (this.ended || this.enemyHp<=0) break;
         await this.attack(b.m, b.mult, b.crit);
       }
       this.clearBars();
     }
     if (this.ended) return;
-    if (this.enemyHp <= 0) { await this.erase(); return; }
+    if (this.enemyHp <= 0) {
+      if(await this.surviveFinalWaves())await this.erase();
+      return;
+    }
     if (this.cfg.training && this.enemyHp < this.enemy.hp * 0.5 && this.mercy < 100) await this.tut('lowHp');
   }
 
-  private pose(m: Member, p: string): void {
-    if (p === 'idle') {
-      if (m.defending) { m.spr.stop(); m.spr.setFrame('defend'); }
-      else m.spr.play(`${m.tex}-idle`, true);
-    } else if (p === 'act') m.spr.play(`${m.tex}-act`, true);
-    else { m.spr.stop(); m.spr.setFrame(p); }
+  private pose(m: Member, p: Frame): void {
+    m.recover?.remove();
+    m.recover=undefined;
+    const spr=m.spr;
+    const state=p==='idle'&&m.defending?'defend':p;
+    if(state==='idle')spr.play(m.tex+'-rest',true);
+    else if(state==='act'&&m.id==='nika')spr.play(m.tex+'-write');
+    else spr.stop().setFrame(state);
+    if(state==='act'||state==='spare'||state==='cheer'){
+      this.sparkles(spr.x+9,spr.y-26,6,state==='spare'?P.mercy:P.gold);
+    }
   }
 
   private async doAction(m: Member, p: Plan): Promise<void> {
@@ -605,9 +656,9 @@ export class BattleScene extends BaseScene {
         this.pose(m, 'act');
         Sfx.act();
         if (a.rhythm && !await this.catchBeat()) {
-          await this.say('Удар пришёлся между колёсами. Можно попробовать ещё раз.');
+          await this.say('Ритм сбился. Можно попробовать ещё раз.');
         } else if (a.check) {
-          await this.say(this.enemy.check);
+          await this.say(this.enemy.check.replace(/АТК \d+, ЗАЩ \d+/,'АТК '+(this.enemy.atk+this.stats.damage)+', ЗАЩ '+this.enemy.def));
         } else if (a.callStork) {
           await this.callStork(m, a);
         } else if (a.run) {
@@ -618,7 +669,7 @@ export class BattleScene extends BaseScene {
         } else {
           const again = this.actsUsed.has(a.name);
           this.actsUsed.add(a.name);
-          const gain = again ? a.repeatMercy : a.mercy;
+          const gain = mercyGain(a,again,this.magic);
           const lines = again && a.repeatLines ? a.repeatLines : a.lines;
           if (a.happy && gain > 0) this.enemyFace('happy', 1400);
           if (gain > 0) this.addMercy(gain);
@@ -629,10 +680,11 @@ export class BattleScene extends BaseScene {
         break;
       }
       case 'item': {
+        p.spent=true;
         const it = ITEMS[p.item!];
         const t = this.members[p.itemTarget!];
         this.pose(m, 'item');
-        const icon = this.add.image(m.spr.x + (m.id === 'nika' ? 6 : 10), m.spr.y - 20, `item_${it.icon}`).setDepth(50);
+        const icon = this.add.image(m.spr.x + (m.id === 'nika' ? 12 : 26), m.spr.y - (m.id==='nika'?47:58), `item_${it.icon}`).setDepth(50);
         this.tweens.add({ targets: icon, y: icon.y - 8, duration: 300, ease: 'Quad.easeOut' });
         await this.delay(450);
         icon.destroy();
@@ -652,6 +704,7 @@ export class BattleScene extends BaseScene {
         } else {
           const before = t.hp;
           t.hp = Math.min(t.maxHp, t.hp + it.heal);
+          if(before===0 && t.hp>0){t.spr.setAlpha(1);this.pose(t,'idle');}
           Sfx.heal();
           this.sparkles(t.spr.x, t.spr.y - 12, 6, P.hp);
           this.popNumber(t.spr.x, t.spr.y - 26, `+${t.hp - before}`, P.hp);
@@ -664,11 +717,11 @@ export class BattleScene extends BaseScene {
       case 'spare': {
         this.pose(m, 'spare');
         if (this.mercy >= 100) {
-          await this.spare(m);
+          if(await this.surviveFinalWaves())await this.spare(m.hp>0?m:this.alive()[0]);
           return;
         }
         Sfx.deny();
-        await this.say(`${m.name} ${m.id === 'nika' ? 'протягивает руку' : 'кланяется'}... ${this.enemy.notReady ?? `Но ${this.enemy.name.toLowerCase()} пока не готово.`}`);
+        await this.say(`${m.name} ${m.id === 'nika' ? 'протягивает руку' : 'кланяется'}... ${this.enemy.notReady ?? `Ответа пока нет.`}`);
         this.pose(m, 'idle');
         await this.tut('spareEarly');
         break;
@@ -698,7 +751,10 @@ export class BattleScene extends BaseScene {
   }
 
   private addMercy(n: number): void {
-    this.mercy = Math.min(100, this.mercy + n);
+    n=Math.min(100-this.mercy,n);
+    if(n<=0)return;
+    this.mercy += n;
+    this.drawFoeGauge();
     Sfx.mercy();
     this.popNumber(this.enemySpr.x, this.enemySpr.y - 60, `+${n}%`, P.mercy);
     if (this.mercy >= 100) {
@@ -707,15 +763,24 @@ export class BattleScene extends BaseScene {
     }
   }
 
-  private enemyFace(f: 'idle' | 'happy' | 'hurt', ms: number): void {
-    this.enemySpr.setFrame(f);
-    this.time.delayedCall(ms, () => { if (!this.ended) this.enemySpr.setFrame('idle'); });
+  private enemyPose(frame:Frame){
+    this.faceTimer?.remove();
+    this.faceTimer=undefined;
+    if(frame==='idle')this.enemySpr.play(this.enemySpr.texture.key+'-rest',true);
+    else this.enemySpr.stop().setFrame(frame);
+  }
+
+  private enemyFace(frame:Frame,ms:number){
+    this.enemyPose(frame);
+    this.faceTimer=this.time.delayedCall(ms,()=>{
+      if(!this.ended)this.enemyPose('idle');
+    });
   }
 
   private async catchBeat(): Promise<boolean> {
     await this.say('Послушай три удара. Нажми ПРОБЕЛ на четвёртый.');
     this.mode = 'busy';
-    const beat = 520;
+    const beat = 520-this.chapterId*12;
     const start = this.time.now;
     const pulse = (i: number) => {
       Sfx.step();
@@ -725,7 +790,7 @@ export class BattleScene extends BaseScene {
     for (let i = 1; i < 4; i++) this.time.delayedCall(i * beat, () => pulse(i));
     let hit = false;
     this.beatInput = () => {
-      hit = Math.abs(this.time.now - start - beat * 3) <= 210;
+      hit = Math.abs(this.time.now - start - beat * 3) <= 210-this.chapterId*9;
       this.beatInput = undefined;
     };
     await this.delay(beat * 3 + 240);
@@ -746,8 +811,8 @@ export class BattleScene extends BaseScene {
       const g = this.add.graphics().setDepth(31);
       g.fillStyle(hex(P.ink2), 1).fillRect(38, y, 268, 9);
       g.fillStyle(hex(P.ink3), 1).fillRect(38, y, 268, 1).fillRect(38, y + 8, 268, 1);
-      g.fillStyle(hex(P.goldDark), 0.5).fillRect(ZONE_X, y, ZONE_W, 9);
-      g.fillStyle(hex(P.gold), 1).fillRect(ZONE_X, y - 1, ZONE_W, 1).fillRect(ZONE_X, y + 9, ZONE_W, 1).fillRect(ZONE_X, y - 1, 1, 11).fillRect(ZONE_X + ZONE_W - 1, y - 1, 1, 11);
+      g.fillStyle(hex(P.goldDark), 0.5).fillRect(ZONE_X, y, this.stats.window, 9);
+      g.fillStyle(hex(P.gold), 1).fillRect(ZONE_X, y - 1, this.stats.window, 1).fillRect(ZONE_X, y + 9, this.stats.window, 1).fillRect(ZONE_X, y - 1, 1, 11).fillRect(ZONE_X + this.stats.window - 1, y - 1, 1, 11);
       const label = this.text(10, y + 1, m.name.slice(0, 7), { size: 5, color: m.color }).setDepth(31);
       const cur = this.add.graphics().setDepth(32);
       cur.fillStyle(hex(P.white), 1).fillRect(0, y - 1, 2, 11);
@@ -766,7 +831,7 @@ export class BattleScene extends BaseScene {
     for (const b of this.bars) {
       if (b.stopped) continue;
       all = false;
-      b.x -= BAR_SPEED * dt;
+      b.x -= this.stats.barSpeed * dt;
       b.cur.x = b.x;
       b.cur.setVisible(b.x <= 304);
       // не успели нажать — всё равно слабый удар, а не промах
@@ -781,8 +846,8 @@ export class BattleScene extends BaseScene {
     b.stopped = true;
     // бегунок шириной 2 px: крит, если хоть краем попал в рамку
     const left = Math.round(b.x), right = left + 1;
-    const zoneR = ZONE_X + ZONE_W - 1;
-    b.crit = right >= ZONE_X && left <= zoneR;
+    const zoneR = ZONE_X + this.stats.window - 1;
+    b.crit = critical(b.x,this.stats.window);
     // мимо рамки — урон тем ниже, чем дальше от неё (но не меньше 40%)
     const d = b.crit ? 0 : left > zoneR ? left - zoneR : ZONE_X - right;
     b.mult = b.crit ? 1.6 : Math.max(0.4, 1 - d / 260);
@@ -807,89 +872,175 @@ export class BattleScene extends BaseScene {
   }
 
   private async attack(m: Member, mult: number, crit: boolean): Promise<void> {
-    const s = m.spr;
-    if (m.id === 'nika') {
-      this.pose(m, 'attack1');
-      await this.delay(140);
-      this.pose(m, 'attack2');
-      this.tweens.add({ targets: s, x: m.home.x + 10, duration: 70, yoyo: true, hold: 160 });
-      Sfx.slash();
-      this.slashFx();
-      await this.delay(120);
-      this.pose(m, 'attack3');
-    } else {
-      this.pose(m, 'attack1');
-      await this.delay(160);
-      this.pose(m, 'attack2');
-      this.tweens.add({ targets: s, x: m.home.x + 16, duration: 80, yoyo: true, hold: 140 });
-      Sfx.peck();
-      this.sparkles(this.enemySpr.x - 4, this.enemySpr.y - 40, 5, P.white);
-      await this.delay(120);
-    }
+    const pencil=m.id==='nika';
+    this.pose(m,'step');
+    await this.delay(80);
+    this.pose(m,'ready');
+    await this.delay(pencil?160:130);
+    this.pose(m,'swing');
+    await this.delay(90);
+    this.pose(m,'strike');
+    if(pencil)Sfx.slash();
+    else Sfx.peck();
+    const tx=this.enemySpr.x-7,ty=this.enemySpr.y-(this.guardian||this.enemy.id==='scarecrow'?33:23);
+    const sx=m.spr.x+(pencil?32:beakTip.x-edge/2),sy=m.spr.y+(pencil?-33:beakTip.y-edge);
+    this.stroke(sx,sy,tx,ty,pencil?0xffae35:0x68e8fc,pencil?16:-28);
+    await this.delay(185);
+    this.impact(tx,ty,crit);
     // Ника крепнет с каждым развеянным врагом (пока нет оружия — так)
     const bonus = m.id === 'nika' ? 1 + (Session.save?.power ?? 0) / 100 : 1;
     const dmg = Math.max(1, Math.round((m.atk * 2.2 + Phaser.Math.Between(0, 3)) * mult * bonus) - this.enemy.def);
     this.enemyHp = Math.max(0, this.enemyHp - dmg);
+    this.drawFoeGauge();
     Sfx.hit();
     this.enemyFace('hurt', 500);
-    this.tweens.add({ targets: this.enemySpr, x: ENEMY_HOME.x + 3, duration: 40, yoyo: true, repeat: 3, onComplete: () => this.enemySpr.setX(ENEMY_HOME.x) });
     this.flash(this.enemySpr, P.white, 1);
     this.popNumber(this.enemySpr.x, this.enemySpr.y - 50, crit ? `${dmg}!` : String(dmg), crit ? P.gold : P.hurt);
     if (crit) this.popNumber(this.enemySpr.x, this.enemySpr.y - 62, 'КРИТ', P.gold);
     for (let i = 0; i < (crit ? 7 : 4); i++) this.flyDebris(this.enemySpr.x, this.enemySpr.y - 34, crit ? 0.9 : 0.6);
-    await this.delay(420);
-    this.pose(m, 'idle');
+    await this.delay(75);
+    this.pose(m,'recover');
+    await this.delay(235);
+    this.pose(m,'idle');
   }
 
-  /** Росчерк карандаша по врагу. */
-  private slashFx(): void {
-    const g = this.add.graphics().setDepth(45);
-    const cx = this.enemySpr.x, cy = this.enemySpr.y - 40;
-    g.fillStyle(hex(P.white), 1);
-    for (let k = -1; k <= 1; k++)
-      for (let i = -14; i <= 14; i++) g.fillRect(cx + i + k * 5, cy - i * 0.8 + k * 3 + Math.round(Math.sin(i / 3)), 2, 1);
-    g.fillStyle(hex(P.ink3), 1);
-    for (let i = -10; i <= 10; i += 2) g.fillRect(cx + i, cy - i * 0.8 + 1, 1, 1);
-    this.tweens.add({ targets: g, alpha: 0, duration: 380, delay: 80, onComplete: () => g.destroy() });
+  // Росчерк на той же сетке, что и спрайт. Вместе с боем останавливается на паузе.
+  private stroke(x:number,y:number,tx:number,ty:number,color:number,bend:number){
+    // Низкий след крыла проходит за сапогами Ники.
+    const g=this.add.graphics().setDepth(bend<0?9.5:41);
+    for(let i=0;i<=12;i++)this.time.delayedCall(i*15,()=>{
+      g.clear();
+      const head=i*10;
+      for(let j=Math.max(0,head-41);j<=head;j++){
+        const t=j/120,dx=Math.round(x+t*(tx-x)),dy=Math.round(y+t*(ty-y)-bend*4*t*(1-t));
+        const w=head-j;
+        g.fillStyle(color,w>25?.5:1).fillRect(dx,dy-1,2,w<15?4:2);
+        if(w<26)g.fillStyle(0xfffbe1).fillRect(dx,dy,2,1);
+        if(bend<0&&w>5&&w<28&&w%5===0){
+          g.fillStyle(0xa1f5ff).fillRect(dx-2,dy-4,3,2).fillRect(dx-2,dy+3,3,2);
+        }
+        if(j%13===0)g.fillStyle(color).fillRect(dx,dy+4+(j%5),2,1);
+        if(!w)g.fillStyle(0xfffbea).fillRect(dx,dy-3,1,7).fillRect(dx-3,dy,7,1);
+      }
+    });
+    this.time.delayedCall(195,()=>g.destroy());
+  }
+
+  private impact(x:number,y:number,crit:boolean){
+    const g=this.add.graphics().setDepth(39);
+    for(let i=0;i<6;i++)this.time.delayedCall(i*32,()=>{
+      g.clear();
+      for(let j=0;j<8;j++){
+        const angle=j*Math.PI/4-.35;
+        const reach=(j%2?14:9)+(crit?6:0);
+        for(let d=3*i;d<reach+i*2;d++){
+          const w=d<reach/2?3:2;
+          g.fillStyle(d<reach*.65?0xfffdf4:crit?0xffb639:0xffde84,1-i*.13)
+            .fillRect(Math.round(x+d*Math.cos(angle)),Math.round(y+d*Math.sin(angle)),w,w);
+        }
+      }
+    });
+    this.time.delayedCall(195,()=>g.destroy());
   }
 
   // ---------- ход врага: уворот ----------
 
+  private async surviveFinalWaves(){
+    const remaining=this.stats.minimum-this.turn;
+    if(remaining>0){
+      await this.say(remaining===1?'Последняя волна! Выдержи её, и бой закончится.':'Осталось выдержать ещё '+remaining+' волны. После них бой закончится.');
+      while(this.turn<this.stats.minimum && !this.ended)await this.enemyTurn();
+    }
+    return !this.ended;
+  }
+
   private async enemyTurn(): Promise<void> {
     this.turn++;
+    this.mode='busy';
+    this.refreshCmds();
+    this.clearList();
     // Реплика над врагом. Позиция рассчитывается от реальных границ спрайта:
     // у боссов разная высота, поэтому фиксированный ENEMY_HOME.y давал «плавающее» облако.
-    const said = Phaser.Utils.Array.GetRandom(this.enemy.chatter);
+    this.drawFoeGauge();
+    const run=this.runAlong;
+    this.runAlong=undefined;
+    const variant=this.cfg.training?undefined:challengeFor(this.enemy.id,this.turn);
+    const hint=this.turn>=2?phaseHints[this.enemy.id]:undefined;
+    const said = this.enemy.id === 'surveyor' && this.turn<=3
+      ? ['I. Линейка','II. Ластик','III. Карта'][Math.min(2,this.turn-1)]
+      : variant?trials[variant][0]:hint?'Смотри за метками!':Phaser.Utils.Array.GetRandom(this.enemy.chatter);
     this.boxTw.destroy();
     const { bub, bt } = this.enemyBubble(said);
     Sfx.creak();
-    this.boxText.setText('');
-    await this.delay(1100);
+    this.boxText.setText(variant?trials[variant][1]:this.turn===1 && !this.cfg.training
+      ? 'Не стой на месте. Уходи из красного круга, пока он сужается.':'');
+    await this.delay(variant?1380:680);
+    this.enemyPose('ready');
+    await this.delay(420);
     bub.destroy();
     bt.destroy();
 
+    this.enemyPose('cast');
+    this.stroke(this.enemySpr.x-15,this.enemySpr.y-29,BOX.x+BOX.w/2,BOX.y+BOX.h/2,0xff7459,12);
     // рамка открывается
     this.drawBox();
     this.boxGfx.setVisible(true).setScale(0.2).setAlpha(0);
     this.boxGfx.setPosition(BOX.x + BOX.w / 2, BOX.y + BOX.h / 2);
     this.tweens.add({ targets: this.boxGfx, scale: 1, alpha: 1, duration: 220, ease: 'Back.easeOut' });
     await this.delay(240);
+    this.enemyFace('recover',260);
     this.spark.setPosition(BOX.x + BOX.w / 2, BOX.y + BOX.h / 2).setVisible(true).setAlpha(1);
     await this.tut('dodge');
-    if (this.turn === 1) this.boxTw.start('Стрелки — уворачиваться. Зажми C или CTRL — Искра медленнее и точнее.');
-
-    const run = this.runAlong;
-    this.runAlong = undefined;
-    if (run) this.boxTw.start('Беги рядом! Проскакивай в просветы изгороди — за жеребёнком.');
-    const kind = run ? 'gallop' : this.nextAttack();
-    const gentle = !!this.cfg.training && this.turn === 1;
-    this.mode = 'dodge';
-    this.invuln = 0;
-    this.wind = 0;
-    this.turnHits = 0;
-    const timers = this.startPattern(kind, gentle);
-    await this.delay(gentle ? 5000 : 6500);
-    timers.forEach((t) => t.remove());
+    this.invuln=0;
+    this.wind=0;
+    this.turnHits=0;
+    const mandatory=this.guardian && this.turn<=this.stats.minimum;
+    let failed='';
+    if(variant){
+      this.trial=new Trial(variant,this.chapterId,this.guardian);
+      this.trialView=new TrialView(this,this.trial,BOX.x,BOX.y,mandatory);
+      this.mode='trial';
+      this.trialView.draw(this.spark);
+      await new Promise<void>(done=>{this.trialResolve=done;});
+      if(mandatory && !this.trial.passed){
+        failed='Верно '+this.trial.correct+' из '+this.trial.count+'. Нужно хотя бы '+this.trial.required+'. Повтори испытание, чтобы завершить бой.';
+      }
+      this.trialView.destroy();
+      this.trialView=undefined;
+      this.trial=undefined;
+      this.trialResolve=undefined;
+    }else{
+      this.focus=this.skills.focus;
+      if(this.focus){
+        this.focusBar=this.add.rectangle(BOX.x,BOX.y+BOX.h+7,BOX.w,1.5,0x74e5fa).setOrigin(0).setDepth(46);
+      }
+      if(hint)this.boxText.setText(this.enemy.id==='surveyor' && this.turn===2?'Ластик осыпается. Ищи промежуток между крошками.':hint);
+      else if(this.turn===1)this.boxText.setText(this.focus
+        ? 'Зажми C — снаряды замедлятся, пока горит голубая полоса.'+(this.skills.recover?' Без ран — +3 здоровья.':'')
+        : 'Стрелки — уворот. C — точный шаг. За ход без ран после тренировки +5% пощады.');
+      if(run)this.boxText.setText('Беги рядом! Проскакивай в просветы изгороди за жеребёнком.');
+      const kind=run?'gallop':this.nextAttack();
+      this.mode='dodge';
+      const timers=this.startPattern(kind,!!this.cfg.training && this.turn===1);
+      const meter=this.add.rectangle(BOX.x,BOX.y+BOX.h+4,BOX.w,1.5,hex(P.gold)).setOrigin(0,0).setDepth(46);
+      this.tweens.add({targets:meter,scaleX:0,duration:this.pace.duration});
+      await this.delay(this.pace.duration);
+      timers.forEach(t=>t.remove());
+      meter.destroy();
+      this.focusBar?.destroy();
+      this.focusBar=undefined;
+    }
+    if(!this.cfg.training && !this.turnHits){
+      const nika=this.members[0];
+      if(this.skills.recover && nika.hp>0 && nika.hp<nika.maxHp){
+        const heal=Math.min(nika.maxHp-nika.hp,this.skills.recover);
+        nika.hp+=heal;
+        this.popNumber(nika.spr.x,nika.spr.y-36,'+'+heal,P.hp);
+        this.refreshCards();
+      }
+      this.popNumber(160,38,'Без ран',P.gold);
+      this.addMercy(5);
+    }
     this.mode = 'busy';
     this.wind = 0;
     this.windTxt.setVisible(false);
@@ -904,6 +1055,12 @@ export class BattleScene extends BaseScene {
 
     for (const m of this.members) { m.defending = false; if (m.hp > 0) this.pose(m, 'idle'); }
     if (!this.alive().length) { await this.lose(); return; }
+    if(failed){
+      this.turn--;
+      this.drawFoeGauge();
+      await this.say(failed);
+      return;
+    }
     if (run) {
       // пробежка: задели не больше раза — полная пощада, иначе поменьше
       const good = this.turnHits <= 1;
@@ -955,6 +1112,10 @@ export class BattleScene extends BaseScene {
 
   private nextAttack(): AttackId {
     const attacks = this.enemy.attacks;
+    if(this.enemy.id==='surveyor'){
+      const i=this.turn<=2?this.turn-1:this.turn-2;
+      return finalAttacks[i%finalAttacks.length];
+    }
     if (this.cfg.training) return attacks[(this.turn - 1) % attacks.length];
     if (!this.attackDeck.length) {
       this.attackDeck = attackCycle(attacks, this.lastAttack, Phaser.Utils.Array.Shuffle);
@@ -983,16 +1144,96 @@ export class BattleScene extends BaseScene {
       later(ms, () => t.destroy());
     };
 
+    // Туман замечает остановившуюся Искру. Круг остаётся на старой позиции.
+    if(!this.cfg.training && kind!=='gallop'){
+      let anchorX=CX,anchorY=CY,rest=0;
+      every(210,()=>{
+        if(Math.hypot(this.spark.x-anchorX,this.spark.y-anchorY)>6){
+          anchorX=this.spark.x;anchorY=this.spark.y;rest=0;
+          return;
+        }
+        if(++rest<6)return;
+        rest=-6;
+        const x=this.spark.x,y=this.spark.y,ms=this.pace.warning;
+        const warning=this.add.graphics().setPosition(x,y).setDepth(41);
+        warning.lineStyle(1,hex(P.hurt)).strokeCircle(0,0,6);
+        this.tele.push(warning);
+        this.tweens.add({targets:warning,scale:{from:2,to:1},duration:ms});
+        later(ms,()=>{
+          warning.destroy();
+          this.spawn('b_puff',x,y,{w:9,h:9,life:.26}).img.setTint(hex(P.hurt)).setDisplaySize(11,10);
+        });
+      });
+    }
+    // На второй фазе Хранитель добавляет собственный приём с предупреждением.
+    if(phaseHints[this.enemy.id] && this.turn>=2 && kind!=='gallop'){
+      const warn=this.pace.warning;
+      const special=()=>{
+        const x=this.spark.x, y=this.spark.y;
+        const left=this.turn%2===0;
+        const side=left?L:R, dir=left?1:-1;
+        switch(this.enemy.id){
+          case 'vane':
+            mark(side,CY,left?'>>>':'<<<',warn,P.gold);
+            later(warn,()=>{this.wind=dir*24;Sfx.wind();});
+            later(warn+1100,()=>{this.wind=0;});
+            break;
+          case 'stallion':
+          case 'case':{
+            const fall=this.enemy.id==='case';
+            for(const col of [x-15,x,x+15].filter(v=>v>L+2 && v<R-2)){
+              mark(col,fall?TOP:BOT,fall?'v':'^',warn,P.gold);
+              later(warn,()=>this.spawn(fall?'b_rust':'b_hoof',col,fall?TOP-6:BOT+6,{vy:fall?52:-57,w:5,h:5}));
+            }
+            break;
+          }
+          case 'letter':
+            mark(side,y,left?'>':'<',warn,P.gold);
+            later(warn,()=>this.spawn('b_envelope',side-dir*6,y,{vx:dir*112,ax:-dir*103,w:8,h:6}));
+            break;
+          case 'rail':{
+            const gap=Phaser.Math.Clamp(Math.floor((y-TOP)/15),0,3);
+            for(let j=0;j<4;j++)if(j!==gap){
+              const row=TOP+8+15*j;
+              mark(L,row,'>',warn,P.gold);
+              later(warn,()=>this.spawn('b_sleeper',L-6,row,{vx:55,w:4,h:11}));
+            }
+            break;
+          }
+          case 'deer':
+            for(const d of [-1,1]){
+              const edge=d===1?L:R;
+              mark(edge,y,d===1?'>':'<',warn,P.gold);
+              later(warn,()=>this.spawn('b_herd',edge-d*8,y,{vx:d*61,w:9,h:6}));
+            }
+            break;
+          case 'catfish':
+            mark(x,BOT,'^',warn,P.gold);
+            for(const vx of [-18,0,18])later(warn,()=>this.spawn('b_puff',x,BOT+6,{vx,vy:-42,w:6,h:5,sway:.7}));
+            break;
+          case 'surveyor':
+            if(this.turn===2)break;
+            mark(x,TOP,'v',warn,P.gold);
+            mark(side,y,left?'>':'<',warn,P.gold);
+            later(warn,()=>{
+              this.spawn('b_strikev',x,TOP-6,{vy:60,w:2,h:6});
+              this.spawn('b_strike',side-dir*6,y,{vx:dir*60,w:6,h:2});
+            });
+        }
+      };
+      later(1500,special);
+      if(this.turn>=3 && this.chapterId>=5)later(3900,special);
+    }
     // Поздние противники простреливают отмеченную строку дважды за ход.
-    if (!this.cfg.training && this.enemy.ground !== 'bridge' && (this.enemy.tier ?? 0) >= 2 && this.turn >= 3 && kind !== 'gallop') {
+    if (!phaseHints[this.enemy.id] && !this.cfg.training && this.enemy.ground !== 'bridge' && (this.enemy.tier ?? 0) >= 2 && this.turn >= 3 && kind !== 'gallop') {
       const crossShot = (fromLeft: boolean) => {
         const y = Math.round(this.spark.y);
         const edge = fromLeft ? L : R;
-        mark(edge, y, fromLeft ? '>' : '<', 800, P.white);
+        mark(edge, y, fromLeft ? '>' : '<', this.pace.warning, P.white);
         const lane = this.add.graphics().setDepth(41).fillStyle(hex(P.fogLight), 0.55);
         for (let x = L + 3; x < R - 2; x += 6) lane.fillRect(x, y, 2, 1);
         this.tele.push(lane);
-        later(800, () => {
+        later(this.pace.warning, () => {
           lane.destroy();
           const garden = this.enemy.ground === 'garden';
           this.spawn(garden ? 'b_strike' : 'b_straw', edge + (fromLeft ? -8 : 8), y,
@@ -1021,14 +1262,16 @@ export class BattleScene extends BaseScene {
           });
         }, true);
         break;
-      case 'sleepers':
+      case 'sleepers':{
+        let gap=Phaser.Math.Between(0,3);
         every(1150, () => {
-          const gap = Phaser.Math.Between(0, 3);
+          gap=(gap+Phaser.Math.Between(1,3))%4;
           for (let lane = 0; lane < 4; lane++) if (lane !== gap) {
             this.spawn('b_sleeper', R + 8, TOP + 8 + lane * 15, { vx: -47, w: 4, h: 12 });
           }
         }, true);
         break;
+      }
       case 'wheelSparks':
         every(780, () => {
           const x = rx(); mark(x, BOT - 2, '^', 400, P.gold);
@@ -1367,14 +1610,22 @@ export class BattleScene extends BaseScene {
     const L = BOX.x, R = BOX.x + BOX.w, TOP = BOX.y, BOT = BOX.y + BOX.h;
     const nx = Phaser.Math.Clamp(this.spark.x + (dx * sp + this.wind) * dt, L + 4, R - 4);
     const ny = Phaser.Math.Clamp(this.spark.y + dy * sp * dt, TOP + 4, BOT - 4);
+    const oldX=this.spark.x,oldY=this.spark.y;
     this.spark.setPosition(nx, ny).setScale(slow ? 0.7 : 1);
     if (this.invuln > 0) {
       this.invuln -= dt * 1000;
       this.spark.setAlpha(Math.floor(this.invuln / 80) % 2 ? 0.3 : 1);
       if (this.invuln <= 0) this.spark.setAlpha(1);
     }
+    if(slow && this.focus>0){
+      const use=Math.min(dt,this.focus);
+      this.focus-=use;
+      this.focusBar?.setScale(this.focus/this.skills.focus,1);
+      dt-=use*.48;
+    }
     // снаряды
     for (const b of this.bullets) {
+      const px=b.img.x,py=b.img.y,wasSafe=b.harmless>0;
       b.t += dt;
       b.age += dt;
       if (b.harmless > 0) { b.harmless -= dt; if (b.harmless <= 0) b.img.setAlpha(1); }
@@ -1403,9 +1654,9 @@ export class BattleScene extends BaseScene {
       }
       const inBox = b.img.x > L - 2 && b.img.x < R + 2 && b.img.y > TOP - 2 && b.img.y < BOT + 2;
       if (o) b.img.setVisible(inBox); // спицы видно только в рамке
-      if (b.harmless <= 0 && inBox) {
+      if (b.harmless<=0 && (inBox || (px>L && px<R && py>TOP && py<BOT))) {
         const ox = Math.abs(b.img.x - nx), oy = Math.abs(b.img.y - ny);
-        if (ox < b.w / 2 + 1 && oy < b.h / 2 + 1) this.hitSpark();
+        if (crosses(wasSafe?b.img.x-nx:px-oldX,wasSafe?b.img.y-ny:py-oldY,b.img.x-nx,b.img.y-ny,b.w/2+1,b.h/2+1)) this.hitSpark();
         else if (!b.grazed && ox < b.w / 2 + 6 && oy < b.h / 2 + 6) { b.grazed = true; Sfx.graze(); }
       }
       // улетающие от рамки — убрать сразу (снаряды «на подлёте» не трогаем)
@@ -1420,23 +1671,40 @@ export class BattleScene extends BaseScene {
 
   private hitSpark(): void {
     if (this.invuln > 0) return;
-    this.invuln = 1000;
-    this.turnHits++;
+    this.invuln = this.stats.immunity;
+    if(this.protectedByAlbum){
+      this.protectedByAlbum=false;
+      this.drawFoeGauge();
+      this.popNumber(160,36,'Щит памяти',P.gold);
+      Sfx.magic();
+      return;
+    }
     const alive = this.alive();
     if (!alive.length) return;
     const t = Phaser.Utils.Array.GetRandom(alive);
-    let dmg = Math.max(1, this.enemy.atk + Phaser.Math.Between(0, 2) - t.def);
+    let dmg = Math.max(1, this.enemy.atk + this.stats.damage + Phaser.Math.Between(0, 2) - t.def);
     if (t.defending) dmg = Math.ceil(dmg / 2);
     dmg = Math.min(dmg, t.hp - (this.cfg.training ? 1 : 0));
+    const guide=Session.save?.guide;
+    if(!this.cfg.training && !this.rescued && t.id==='nika' && t.hp-dmg<=t.maxHp*.25 &&
+      (guide?.gone==='farewell' || (guide?.present && alive.some(m=>m.id==='stork')))){
+      this.rescued=true;
+      const bird=this.add.sprite(40,30,'stork','fly1').play('stork-fly').setDepth(60).setFlipX(true);
+      this.tweens.add({targets:bird,x:327,y:12,duration:1300,onComplete:()=>bird.destroy()});
+      this.popNumber(160,31,guide.present?'Я прикрою!':'Перо Тимофея',P.paper);
+      this.sparkles(t.spr.x,t.spr.y-14,10,P.white);
+      Sfx.defend();
+      return;
+    }
+    this.turnHits++;
     t.hp -= dmg;
     Sfx.hurt();
     this.cameras.main.shake(120, 0.004);
     this.pose(t, 'hurt');
     this.flash(t.spr, P.hurt, 2);
-    this.tweens.add({ targets: t.spr, x: t.home.x - 4, duration: 60, yoyo: true });
-    this.popNumber(t.spr.x, t.spr.y - 28, String(dmg), P.hurt);
-    this.time.delayedCall(400, () => {
-      if (t.hp <= 0) { t.spr.stop(); t.spr.setFrame('hurt'); t.spr.setAlpha(0.5); }
+    this.popNumber(t.spr.x, t.spr.y - 48, String(dmg), P.hurt);
+    t.recover=this.time.delayedCall(320, () => {
+      if (t.hp <= 0) { this.pose(t,'down'); t.spr.setAlpha(.72); }
       else if (!this.ended) this.pose(t, 'idle');
     });
     this.refreshCards();
@@ -1450,10 +1718,9 @@ export class BattleScene extends BaseScene {
     Music.stop();
     Sfx.spare();
     this.tweens.killTweensOf(this.enemySpr);
-    this.enemySpr.setAngle(0).setFrame('happy');
+    this.enemyPose('happy');
     this.flash(this.enemySpr, P.white, 3);
     this.sparkles(this.enemySpr.x, this.enemySpr.y - 36, 14, P.mercy);
-    this.tweens.add({ targets: this.enemySpr, y: ENEMY_HOME.y - 3, duration: 300, yoyo: true, repeat: 2, ease: 'Sine.easeInOut' });
     await this.say(`${m.name} отпускает ${this.enemy.acc ?? this.enemy.name.toLowerCase()} с миром. Пощажено!`);
     await this.finish('spare');
   }
@@ -1464,10 +1731,10 @@ export class BattleScene extends BaseScene {
     Music.stop();
     Sfx.scatter();
     this.tweens.killTweensOf(this.enemySpr);
-    this.enemySpr.setFrame('hurt');
+    this.enemyPose('hurt');
     for (let i = 0; i < 26; i++) this.flyDebris(this.enemySpr.x, this.enemySpr.y - 30, 1.4);
     this.enemySpr.setTint(hex(P.fog));
-    this.tweens.add({ targets: this.enemySpr, alpha: 0, y: ENEMY_HOME.y + 6, duration: 1400, ease: 'Quad.easeIn' });
+    this.tweens.add({ targets: this.enemySpr, alpha: 0, duration: 1400, ease: 'Quad.easeIn' });
     // что остаётся на месте врага (пугало — кучка соломы со шляпой)
     if (this.enemy.remains) {
       const r = this.add.image(ENEMY_HOME.x, ENEMY_HOME.y + 2, this.enemy.remains).setOrigin(0.5, 1).setAlpha(0).setScale(1, 0.4);
@@ -1477,9 +1744,8 @@ export class BattleScene extends BaseScene {
     await this.say(this.enemy.eraseText ?? `${this.enemy.name} рассыпалось соломой. Развеяно.`);
     // Ника становится сильнее (пока нет оружия — так)
     const save = Session.save;
-    if (save) {
+    if (save && !this.cfg.training) {
       const add = growPower(save);
-      Storage.save(save);
       await this.say(`Ника стала сильнее: урон +${add}% (всего +${save.power}%).`);
     }
     await this.finish('erase');
@@ -1507,8 +1773,14 @@ export class BattleScene extends BaseScene {
       await this.talk(result === 'spare' ? TUTORIAL.endSpare : TUTORIAL.endErase);
     } else {
       // особые вещи (подкова) не тратятся
+      for(const {plan} of this.members){
+        if(plan?.item && !plan.spent)this.items.splice(plan.slot??this.items.length,0,plan.item);
+      }
       this.items.push(...this.keptUsed);
       this.keptUsed = [];
+    }
+    if(this.enemy.id==='surveyor' && Session.save && hasFlag(Session.save,'locked_eraser') && result==='spare'){
+      await this.say('«Ты оставила меня на карте. А кто вернёт тех, кого мы стёрли?»');
     }
     this.go(this.cfg.returnTo, { ...(this.cfg.returnData ?? {}), result }, 600);
   }
@@ -1561,6 +1833,21 @@ export class BattleScene extends BaseScene {
 
   // ---------- панель ----------
 
+  private drawFoeGauge(): void {
+    const g=this.foeGauge.clear();
+    g.fillStyle(0x091423,.92).fillRect(4,3,145,18);
+    g.fillStyle(0x445062).fillRect(9,15,65,2).fillRect(79,15,65,2);
+    g.fillStyle(hex(P.red)).fillRect(9,15,65*this.enemyHp/this.enemy.hp,2);
+    g.fillStyle(hex(P.gold)).fillRect(79,15,.65*this.mercy,2);
+    if(this.stats.minimum){
+      for(let i=0;i<this.stats.minimum;i++){
+        g.fillStyle(i<this.turn?0x88dfdf:0x445062).fillRect(5+i*12,22,10,2);
+      }
+    }
+    this.foeLabel.setText(this.enemy.name+'   ·   Пощада '+this.mercy+'%');
+    this.foeLabel.setColor(this.mercy>=100 ? P.gold : P.paper);
+  }
+
   private refreshCards(): void {
     const g = this.cardGfx;
     g.clear();
@@ -1587,6 +1874,20 @@ export class BattleScene extends BaseScene {
     const g = this.cmdGfx;
     g.clear();
     const show = this.mode === 'cmd' || this.mode === 'list';
+    this.intent.setVisible(show);
+    this.intentBar.setVisible(show);
+    if (show) {
+      const next = this.turn + 1;
+      const trial = challengeFor(this.enemy.id,next);
+      const wave = trial ? trials[trial][0] : 'Уворот';
+      const ready = this.mercy >= 100;
+      const forecast = (ready || this.enemyHp<=0) && next>this.stats.minimum
+        ? 'Можно завершить бой' : 'Волна '+next+'   ·   '+wave;
+      const defense = this.protectedByAlbum ? 'Щит активен' : (Session.save && shield(Session.save,this.chapterId)) ? 'Щит разбит' : 'Без щита';
+      this.intent.setText(forecast+'\n'+defense+(ready?'   ·   Можно пощадить':''));
+      this.intent.setColor(ready ? P.gold : this.protectedByAlbum ? '#93e6c8' : P.paper);
+      this.intentBar.setDisplaySize(this.intent.displayWidth+10,21);
+    }
     this.cmdTexts.forEach((t, i) => {
       const x = 4 + i * 63, y = 134;
       const sel = show && i === this.cmdSel;
@@ -1594,17 +1895,23 @@ export class BattleScene extends BaseScene {
       if (!show) return;
       const m = this.members[this.memberIdx];
       drawPanel(g, x, y, 60, 13, sel ? P.ink2 : P.ink, sel ? (m?.color ?? P.gold) : P.ink3, 1, false);
-      t.setColor(sel ? P.gold : P.paperDark);
+      if(sel) g.fillStyle(hex(P.gold)).fillRect(x+3,y+10,54,1);
+      const ready = CMDS[i].id==='spare' && this.mercy>=100;
+      t.setText(ready ? 'ПОЩАДА  ✓' : CMDS[i].label);
+      t.setColor(sel ? P.gold : ready ? '#93e6c8' : P.paperDark);
       t.setY(sel ? 136 : 137);
     });
   }
 
   // ---------- ввод ----------
 
-  private onDown(a: Action, e: KeyboardEvent): void {
+  private onDown(a: Action, e: Pick<KeyboardEvent,'repeat'>): void {
     if (a === 'confirm' && !e.repeat && this.beatInput) { this.beatInput(); return; }
     if (a === 'up' || a === 'down' || a === 'left' || a === 'right' || a === 'slow') this.held.add(a);
     switch (this.mode) {
+      case 'trial':
+        if(!e.repeat && ['left','right','up','down','confirm'].includes(a))this.trial?.press(a as Key);
+        return;
       case 'dialog':
         this.dialog.handle(a);
         return;
@@ -1644,6 +1951,17 @@ export class BattleScene extends BaseScene {
 
   update(_t: number, dms: number): void {
     const dt = Math.min(dms, 50) / 1000;
+    if(this.mode==='trial' && this.trial && this.trialView){
+      const dx=Number(this.held.has('right'))-Number(this.held.has('left'));
+      const dy=Number(this.held.has('down'))-Number(this.held.has('up'));
+      const ok=this.trial.tick(dt,dx,dy);
+      if(ok===false){this.invuln=0;this.hitSpark();}
+      if(ok===true)Sfx.pickup();
+      if(this.trial.done){
+        this.mode='busy';
+        this.trialResolve?.();
+      }else this.trialView.draw(this.spark);
+    }
     if (this.mode === 'bar') this.updateBars(dt);
     if (this.mode === 'dodge') this.updateDodge(dt);
   }

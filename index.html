@@ -14,7 +14,7 @@
         top: max(8px, env(safe-area-inset-top));
         right: max(8px, env(safe-area-inset-right));
         color: #e2e8e7;
-        font: 14px/1.45 system-ui, sans-serif;
+        font: 18px/1.45 Cairopixel, monospace;
         text-align: right;
       }
       .game-settings button {
@@ -37,13 +37,68 @@
       }
       .game-settings p { margin: 6px 0 0; }
       #fullscreen-status { max-width: 240px; color: #f6cc79; }
+      #settings-toggle { border-radius: 2px; width: 32px; height: 32px; padding: 0; opacity: .68; }
+      #settings-toggle:hover, #settings-toggle:focus { opacity: 1; }
+      #game-shell { background: radial-gradient(ellipse at center,#243453,#090d18); }
+      #game { background: transparent; }
+      #save-warning { position: absolute; top: 2px; left: 50%; transform: translateX(-50%); max-width: 76%;
+        font: 14px/1.3 system-ui; padding: 4px 10px; background: #70292f; color: #fff; pointer-events: none; text-align:center; }
+      #touch-pad, #touch-caption { display:none; }
+      @media (pointer:coarse), (hover:none) and (max-width:1024px) {
+        #game-shell { --key:clamp(44px,6vw,60px); --side:calc(3 * var(--key) + 12px); position:relative; }
+        #game { position:absolute; left:var(--side); width:calc(100% - var(--side) - 2.5 * var(--key) - 6px); }
+        #touch-pad { position:absolute; inset:0; display:flex; padding:0 3px; align-items:center;
+          justify-content:space-between; pointer-events:none; user-select:none; -webkit-user-select:none; }
+        #touch-pad div { display:grid; gap:3px; grid-template-columns:repeat(3,var(--key)); }
+        #touch-pad button { box-sizing:border-box; height:var(--key); padding:0; color:#eef4ff; background:#192d46;
+          border:1px solid #526881; border-bottom-width:3px; border-radius:8px; font:600 18px system-ui;
+          pointer-events:auto; touch-action:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; }
+        #touch-pad button.pressed { background:#496886; border-color:#f2c14e; }
+        #touch-pad .up { grid-column:2; }
+        #touch-pad .left { grid-column:1; grid-row:2; }
+        #touch-pad .down { grid-column:2; grid-row:3; }
+        #touch-pad .right { grid-column:3; grid-row:2; }
+        #touch-pad .slow { grid-column:2; grid-row:2; color:#90e8fa; }
+        #touch-pad .actions { grid-template-columns:repeat(2,var(--key)); margin-right:calc(var(--key) / 3); }
+        #touch-pad .confirm { grid-column:1 / 3; height:calc(var(--key) * 1.35); background:#f2c14e; color:#17253b;
+          border-color:#af7930; font-size:16px; }
+        #touch-pad .confirm.pressed { background:#ffde96; }
+        #touch-pad .rotate { display:none; }
+        #settings-toggle { width:44px; height:44px; }
+      }
+      @media (orientation:portrait) and (pointer:coarse), (orientation:portrait) and (hover:none) and (max-width:1024px) {
+        #game-shell { --key:clamp(44px,13vw,64px); }
+        #game { left:0; width:100%; top:8%; height:56.3vw; }
+        #touch-pad { top:calc(8% + 56.3vw); padding:0 3vw; align-items:flex-end; bottom:6%; }
+        #touch-caption:not(:empty) { max-height:calc(86vh - 56.3vw - 3 * var(--key) - 25px); display:block; position:absolute; top:calc(8% + 56.3vw + 10px); left:5%; width:90%;
+          overflow:auto; font:16px/1.4 system-ui; color:#f6f4ee; }
+        #touch-caption:not(:empty) + #touch-pad .rotate { display:none; }
+        #touch-pad .rotate { display:block; position:absolute; top:4%; width:94%; color:#c9daed; font:14px system-ui; text-align:center; }
+      }
     </style>
   </head>
   <body>
     <div id="game-shell" tabindex="-1">
       <div id="game"></div>
+      <div role="alert" id="save-warning" hidden>Не удалось записать прогресс. Проверьте хранилище браузера.</div>
+      <div id="touch-caption" aria-live="polite"></div>
+      <div id="touch-pad" role="group" aria-label="Управление игрой">
+        <span class="rotate">Для крупного изображения поверните экран</span>
+        <div>
+          <button class="up" data-code="ArrowUp" aria-label="Вверх">↑</button>
+          <button class="left" data-code="ArrowLeft" aria-label="Влево">←</button>
+          <button class="down" data-code="ArrowDown" aria-label="Вниз">↓</button>
+          <button class="right" data-code="ArrowRight" aria-label="Вправо">→</button>
+          <button class="slow" data-code="KeyC" aria-label="Точный шаг">C</button>
+        </div>
+        <div class="actions">
+          <button data-code="Escape" aria-label="Назад или меню">Esc</button>
+          <button data-code="KeyB" aria-label="Альбом">B</button>
+          <button class="confirm" data-code="Space">Пробел</button>
+        </div>
+      </div>
       <div class="game-settings">
-        <button id="settings-toggle" type="button" aria-expanded="false" aria-controls="settings-panel">⚙ Настройки</button>
+        <button id="settings-toggle" aria-label="Настройки" type="button" aria-expanded="false" aria-controls="settings-panel">•••</button>
         <div id="settings-panel" hidden>
           <button id="fullscreen-toggle" type="button" aria-keyshortcuts="F Alt+Enter">Полноэкранный режим</button>
           <p>F / Alt+Enter</p>

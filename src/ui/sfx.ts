@@ -58,6 +58,32 @@ export const Sfx = {
   creak: () => { tone(90, 0.25, 'sawtooth', 0.04, 140); },
   /** Порыв ветра. */
   wind: () => noise(0.9, 0.03, 300, 900),
+  train: () => {
+    tone(349,.83,'sine',.044,367);
+    tone(522,.94,'sine',.025,537);
+    for(let i=0;i<6;i++)for(const offset of [0,92])setTimeout(()=>{
+      noise(.07,.05,860,110);
+      tone(86,.1,'triangle',.039,51);
+    },i*350+offset);
+  },
+  ambience: (place:string) => {
+    if(place==='museum'){
+      tone(570,.035,'triangle',.015,230);
+      return;
+    }
+    if(place==='ponds'){
+      noise(2.8,.013,3900,2400);
+      tone(1570,.07,'sine',.008,1320);
+      return;
+    }
+    if(place==='lake'||place==='bridge') noise(2.3,.028,670,175);
+    else noise(3.2,.018,180,490);
+    if(place==='woods'&&Math.random()<.65){
+      const f=1700+Math.random()*1000;
+      tone(f,.14,'sine',.011,f*1.26);
+      setTimeout(()=>tone(f*1.2,.24,'sine',.008,f*.94),155);
+    }
+  },
   /** Карандаш дорисовывает: быстрый шорох и звон. */
   sketch: () => { noise(0.5, 0.04, 3000, 5000); [784, 988, 1319].forEach((f, i) => setTimeout(() => tone(f, 0.12, 'triangle', 0.04), 200 + i * 90)); },
   /** Ржание: вверх и вниз с дрожью. */
@@ -93,6 +119,11 @@ function noise(dur: number, vol: number, from: number, to: number): void {
  * Ноты — частоты, 0 — пауза.
  */
 const TRACKS: Record<string, { bpm: number; lead: number[]; bass: number[] }> = {
+  mist: {
+    bpm: 56,
+    lead: [330,0,0,0,0,311,0,0,247,0,0,0,0,0,0,0],
+    bass: [82,0,0,0,0,0,98,0,0,0,0,0,82,0,0,0],
+  },
   // бодрый тренировочный бой
   battle: {
     bpm: 150,

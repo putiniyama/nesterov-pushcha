@@ -5,6 +5,14 @@ export function setupDisplaySettings(): void {
   const fullscreen = document.querySelector<HTMLButtonElement>('#fullscreen-toggle')!;
   const status = document.querySelector<HTMLElement>('#fullscreen-status')!;
   let switching = false;
+  const warning = document.getElementById('save-warning')!;
+  const failed = new Set<string>();
+  window.addEventListener('save-status', event => {
+    const { key, ok } = (event as CustomEvent<{ key: string; ok: boolean }>).detail;
+    if (ok) failed.delete(key);
+    else failed.add(key);
+    warning.hidden = !failed.size;
+  });
 
   function showPanel(open: boolean): void {
     panel.hidden = !open;

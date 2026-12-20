@@ -38,8 +38,7 @@ export class DialogBox {
     this.portrait = undefined;
     if (speaker.portrait) {
       g.fillStyle(hex(P.ink3), 1).fillRect(9, y + 9, 34, 34);
-      const hd = s.textures.exists('party_portraits') && s.textures.get('party_portraits').has(speaker.portrait);
-      this.portrait = s.add.image(10, y + 10, hd ? 'party_portraits' : speaker.portrait, hd ? speaker.portrait : undefined)
+      this.portrait = s.add.image(10, y + 10, speaker.portrait)
         .setDisplaySize(32, 32).setOrigin(0, 0).setDepth(101);
     }
     this.nameText = s.text(tx, y + 5, speaker.name, { size: 7, color: P.gold }).setDepth(101);

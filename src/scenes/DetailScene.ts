@@ -1,3 +1,4 @@
+import { loadArt } from '../art/loadArt';
 import Phaser from 'phaser';
 import { BaseScene, Action } from './BaseScene';
 import { W, H } from '../config';
@@ -22,17 +23,16 @@ export class DetailScene extends BaseScene {
     this.choice = 0;
   }
 
+  preload() { loadArt(this, 'night_ponds_hd'); }
+
   create(): void {
     this.setup(P.ink);
     this.nightBackdrop();
     const h = this.hero;
     // портрет во весь рост
     this.panel(10, 10, 92, 142, P.ink2, P.gold, 1);
-    if (this.textures.exists('party_portraits')) {
-      this.add.image(56, 54, 'party_portraits', 'portrait_nika').setDisplaySize(84, 84);
-    }
-    const sp = this.add.sprite(56, 136, 'nika', 'down0').setScale(2).setOrigin(0.5, 1);
-    this.tweens.add({ targets: sp, y: 135, duration: 700, yoyo: true, repeat: -1, ease: 'Stepped' });
+    this.add.ellipse(58,136,60,9,hex(P.ink),.8);
+    this.add.sprite(68,138,h.id+'b','idle').setScale(2).setOrigin(.5,1).play(h.id+'b-rest');
 
     const x = 114;
     this.text(x, 10, h.name, { size: 16, color: P.gold, shadow: P.hairDark });
@@ -53,8 +53,14 @@ export class DetailScene extends BaseScene {
       g.fillStyle(hex(i === 0 ? P.red : P.gold), 1).fillRect(x + 62, y + 2, Math.round((80 * v) / max), 3);
     });
 
+    this.text(258,137,'+'+Math.floor(h.stats.mag/2)+'% пощады',{size:5.5,color:P.gold});
     this.opts = ['Это я', 'Назад'].map((s, i) => this.text(x + i * 70, 156, s, { size: 8 }));
     this.text(W / 2, H - 2, '← → выбрать    ПРОБЕЛ — подтвердить', { size: 5, color: P.pencil, origin: [0.5, 1] });
+    this.opts.forEach((t,i)=>t.setInteractive({useHandCursor:true}).on('pointerdown',()=>{
+      if (this.leaving) return;
+      this.choice=i;
+      this.handle('confirm');
+    }));
     this.refresh();
     this.onKey((a, e) => this.handle(a, e));
   }
@@ -67,7 +73,7 @@ export class DetailScene extends BaseScene {
     });
   }
 
-  private handle(a: Action, e: KeyboardEvent): void {
+  private handle(a: Action, e?: KeyboardEvent): void {
     if (a === 'left' || a === 'right') {
       this.choice = 1 - this.choice;
       Sfx.move();
@@ -75,7 +81,7 @@ export class DetailScene extends BaseScene {
     } else if (a === 'cancel') {
       Sfx.cancel();
       this.go('Select', { sel: this.fromSel });
-    } else if (a === 'confirm' && !e.repeat) {
+    } else if (a === 'confirm' && !e?.repeat) {
       if (this.choice === 1) { Sfx.cancel(); this.go('Select', { sel: this.fromSel }); return; }
       Sfx.magic();
       Session.save = newGame(this.hero.id, Session.meta);

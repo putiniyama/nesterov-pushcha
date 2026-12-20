@@ -1,3 +1,4 @@
+import { sketches } from '../data/drawing';
 import Phaser from 'phaser';
 import { BaseScene, Action, PIN_DX, PIN_DY } from './BaseScene';
 import { W, H } from '../config';
@@ -65,6 +66,7 @@ export class TowerScene extends BaseScene {
 
   create(): void {
     this.setup(P.fog);
+    this.ambience('wind');
     if (!Session.save) { this.scene.start('Title'); return; }
     const s = (this.s = Session.save);
     this.busy = false;
@@ -91,18 +93,18 @@ export class TowerScene extends BaseScene {
     // гнездо и флюгер
     this.nest = this.add.image(TW.nest.x, TW.nest.y, this.nestKey()).setOrigin(0.5, 1).setDepth(TW.nest.y);
     this.solids.push([TW.nest.x - 14, TW.nest.y - 5, 28, 5]);
-    this.vane = this.add.sprite(TW.vane.x, TW.vane.y, 'vane', 'idle').setOrigin(0.5, 1).setDepth(TW.vane.y);
+    this.vane = this.add.sprite(TW.vane.x, TW.vane.y, 'boss_vane', 'idle').setDisplaySize(38,38).setOrigin(0.5, 1).setDepth(TW.vane.y);
     this.solids.push([TW.vane.x - 8, TW.vane.y - 5, 16, 5]);
     const vs = this.vaneState();
     if (vs === 'spare') this.vane.setFrame('happy').setFlipX(true); // петушок смотрит на восток
-    else if (vs === 'erase') this.vane.setFrame('hurt').setTint(hex(P.fog)).setAlpha(0.55);
-    else this.spinVane(900);
+    else if (vs === 'erase') this.vane.stop().setFrame('hurt').setTint(hex(P.fog)).setAlpha(0.55);
+    else { this.vane.play('boss_vane-rest'); this.spinVane(900); }
 
     // Блёклые на площадках
     for (const id of FOES) {
       if (this.foeDone(id)) continue;
-      const spr = this.add.sprite(TW[id].x, TW[id].y, id, 'idle').setOrigin(0.5, 1).setDepth(TW[id].y);
-      this.tweens.add({ targets: spr, y: spr.y - 2, duration: id === 'draft' ? 700 : 450, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      const spr = this.add.sprite(TW[id].x, TW[id].y, 'boss_'+id, 'idle').setOrigin(0.5, 1).setDepth(TW[id].y);
+      spr.setScale(.5).play('boss_'+id+'-rest');
       if (id === 'draft') spr.setAlpha(0.85);
       this.foes[id] = spr;
     }
@@ -115,9 +117,11 @@ export class TowerScene extends BaseScene {
     // герои
     const start = this.ret ? { x: this.ret.x, y: this.ret.y } : TW.start;
     this.dir = this.ret ? 'up' : 'right';
-    this.nika = this.add.sprite(start.x, start.y, 'nika', `${this.dir}0`).setOrigin(0.5, 1).setDepth(start.y);
+    this.nika = this.add.sprite(start.x, start.y, this.heroTexture, `${this.dir}0`).setOrigin(0.5, 1).setDepth(start.y);
     if (s.guide.present) {
-      this.stork = this.add.sprite(start.x - 14, start.y + 2, 'stork', 'idle').setOrigin(0.5, 1).setFlipX(true).setDepth(start.y).play('stork-idle');
+      const birdY=start.x<34?start.y-12:start.y + 2;
+      this.stork = this.add.sprite(Math.max(12,start.x-21),birdY,'stork','idle')
+        .setOrigin(.5,1).setFlipX(true).setDepth(birdY).play('stork-idle');
     }
 
     const cam = this.cameras.main;
@@ -126,10 +130,8 @@ export class TowerScene extends BaseScene {
 
     // интерфейс
     this.dialog = new DialogBox(this, 124, true);
-    const name = this.pinToScreen(this.text(4, 3, '2. Водонапорная башня', { size: 6, color: P.white, shadow: P.ink }).setDepth(90));
-    const hint = this.pinToScreen(this.text(W - 4, H - 3, 'стрелки — идти · ПРОБЕЛ — осмотреть · ESC — карта', { size: 5, color: P.white, shadow: P.ink, origin: [1, 1] }).setDepth(90));
-    this.tweens.add({ targets: [name, hint], alpha: 0, delay: 6000, duration: 800 });
-    this.branchText = this.pinToScreen(this.text(W - 4, 3, '', { size: 6, color: P.gold, shadow: P.ink, origin: [1, 0] }).setDepth(90));
+    this.fieldHud('02   /   Башня у станции', 0xffae73);
+    this.branchText = this.pinToScreen(this.text(W - 25, 6, '', { size: 6, color: P.gold, shadow: P.ink, origin: [1, 0] }).setDepth(90));
     this.refreshBranches();
 
     this.onKey((a, e) => this.onDown(a, e), (a) => this.held.delete(a));
@@ -217,9 +219,9 @@ export class TowerScene extends BaseScene {
       this.tryMove(dx * SPEED * k * dt, 0, !dy);
       this.tryMove(0, dy * SPEED * k * dt, !dx);
       if (Math.hypot(this.nika.x - ox, this.nika.y - oy) > 0.01) {
-        this.nika.play(`nika-walk-${this.dir}`, true);
+        this.nika.play(`${this.heroTexture}-walk-${this.dir}`, true);
         this.trail.push({ x: this.nika.x, y: this.nika.y });
-        if (this.trail.length > 60) this.trail.shift();
+        if (this.trail.length > 180) this.trail.shift();
         this.stepT -= dt;
         if (this.stepT <= 0) { Sfx.step(); this.stepT = 0.28; }
       } else this.standStill();
@@ -276,9 +278,9 @@ export class TowerScene extends BaseScene {
     let acc = 0;
     for (let i = this.trail.length - 1; i > 0; i--) {
       acc += Math.hypot(this.trail[i].x - this.trail[i - 1].x, this.trail[i].y - this.trail[i - 1].y);
-      if (acc >= 18) { target = this.trail[i - 1]; break; }
+      if (acc >= 21) { target = this.trail[i - 1]; break; }
     }
-    if (!target) return;
+    if (!target || (acc < 21 && this.trail.length < 180)) return;
     const d = Math.hypot(target.x - s.x, target.y - s.y);
     if (d < 0.5) { s.play('stork-idle', true); return; }
     s.play('stork-walk', true);
@@ -348,7 +350,7 @@ export class TowerScene extends BaseScene {
       if (!spr) { this.encounter(id); return; }
       // после слов — Блёклый краснеет по контуру и медленно идёт на Нику
       this.tweens.killTweensOf(spr);
-      spr.setTexture(`${id}_red`, 'idle').setAlpha(1);
+      spr.stop().setFrame('alert').setAlpha(1);
       Sfx.creak();
       this.chaser = { id, spr };
       this.busy = false;
@@ -405,6 +407,11 @@ export class TowerScene extends BaseScene {
   private drawGap(g: GapId): void {
     this.busy = true;
     this.standStill();
+    this.held.clear();
+    this.pencil.start('Башня   /   Ступени',sketches.steps,()=>this.restoreSteps(g),()=>{this.busy=false;});
+  }
+
+  private restoreSteps(g:GapId){
     setFlag(this.s, `tower_${g}`);
     this.save();
     Sfx.sketch();
@@ -589,12 +596,12 @@ export class TowerScene extends BaseScene {
       this.tweens.killTweensOf(spr);
       spr.setPosition(this.nika.x + 18, this.nika.y).setDepth(this.nika.y);
       if (result === 'spare') {
-        spr.setFrame('happy');
+        spr.stop().setFrame('happy');
         Sfx.magic();
         this.sparkles(spr.x, spr.y - 14, 8, P.mercy);
         this.tweens.add({ targets: spr, y: spr.y - 60, x: spr.x + (id === 'pigeon' ? 70 : -10), alpha: 0, duration: 1600, delay: 300, ease: 'Sine.easeIn', onComplete: () => spr.destroy() });
       } else {
-        spr.setFrame('hurt').setTint(hex(P.fog));
+        spr.stop().setFrame('hurt').setTint(hex(P.fog));
         Sfx.scatter();
         this.tweens.add({ targets: spr, alpha: 0, y: spr.y + 4, duration: 1200, ease: 'Quad.easeIn', onComplete: () => spr.destroy() });
       }
@@ -626,7 +633,7 @@ export class TowerScene extends BaseScene {
         Sfx.creak();
         if (++n < 5) this.time.delayedCall(180 + n * 120, turn);
         else {
-          this.vane.setFlipX(true).setFrame('happy');
+          this.vane.stop().setFlipX(true).setFrame('happy');
           Sfx.spare();
           this.nest.setTexture('tw_nest');
           this.sparkles(TW.nest.x, TW.nest.y - 8, 14, P.gold);
@@ -640,7 +647,7 @@ export class TowerScene extends BaseScene {
       };
       turn();
     } else {
-      this.vane.setFrame('hurt');
+      this.vane.stop().setFrame('hurt');
       Sfx.scatter();
       this.tweens.add({ targets: this.vane, alpha: 0.55, duration: 900 });
       this.vane.setTint(hex(P.fog));
@@ -697,7 +704,7 @@ export class TowerScene extends BaseScene {
   }
 
   private popExclaim(o: Phaser.GameObjects.Sprite): void {
-    const e = this.add.image(o.x, o.y - o.height - 4, 'exclaim').setOrigin(0.5, 1).setDepth(2000).setScale(0.2);
+    const e = this.add.image(o.x, o.y - o.displayHeight - 4, 'exclaim').setOrigin(0.5, 1).setDepth(2000).setScale(0.2);
     this.tweens.add({ targets: e, scale: 1, duration: 160, ease: 'Back.easeOut' });
     this.tweens.add({ targets: e, alpha: 0, delay: 900, duration: 200, onComplete: () => e.destroy() });
   }

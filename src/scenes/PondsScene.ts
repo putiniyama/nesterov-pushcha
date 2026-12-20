@@ -1,8 +1,9 @@
+import { sketches } from '../data/drawing';
 import Phaser from 'phaser';
 import { BaseScene, Action, PIN_DX, PIN_DY } from './BaseScene';
 import { W, H } from '../config';
 import { P, hex } from '../art/palette';
-import { PD, PD_W, PD_H, FLOOR, Rect, SCRAPS, PD_PROPS, PD_LOOKS, inPond, pdWalls } from '../art/ponds';
+import { PD, PD_W, PD_H, PONDS, FLOOR, Rect, SCRAPS, PD_PROPS, PD_LOOKS, inPond, pdWalls } from '../art/ponds';
 import { PONDS_TEXT as T, POEM, POEM_SHORT } from '../data/ponds';
 import { DialogBox, Speaker } from '../ui/DialogBox';
 import { ChoiceBox } from '../ui/ChoiceBox';
@@ -60,6 +61,7 @@ export class PondsScene extends BaseScene {
 
   create(): void {
     this.setup(P.fog);
+    this.ambience('ponds');
     if (!Session.save) { this.scene.start('Title'); return; }
     const s = (this.s = Session.save);
     this.busy = false;
@@ -72,6 +74,14 @@ export class PondsScene extends BaseScene {
 
     // мир
     this.add.image(0, 0, 'pd_ground').setOrigin(0, 0).setScale(0.5).setDepth(0);
+    for(const {cx,cy,rx,ry} of PONDS){
+      for(let i=0;i<32;i++){
+        const y=cy+Math.sin(i*4.7)*ry*.78;
+        const x=cx+Math.cos(i*7.13)*rx*.46;
+        const ray=this.add.rectangle(x,y,1+i%6,.7,i%4?0x91c5d0:0xffdc89,.75).setDepth(.4);
+        this.tweens.add({targets:ray,x:x+5,alpha:0,scaleX:.25,yoyo:true,repeat:-1,duration:800+i*77});
+      }
+    }
     this.solids = pdWalls();
     for (const p of PD_PROPS) {
       const img = this.sceneryProp(p.x, p.y, p.key);
@@ -92,9 +102,8 @@ export class PondsScene extends BaseScene {
     for (const id of FOES) {
       if (this.foeDone(id)) continue;
       const pos = PD[id];
-      const spr = this.add.sprite(pos.x, pos.y, id, 'idle').setOrigin(0.5, 1).setDepth(pos.y);
-      if (id === 'typo') this.tweens.add({ targets: spr, y: spr.y - 6, duration: 300, yoyo: true, repeat: -1, ease: 'Quad.easeOut' });
-      else this.tweens.add({ targets: spr, x: spr.x + 10, alpha: 0.7, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      const spr = this.add.sprite(pos.x, pos.y, 'boss_'+id, 'idle').setOrigin(0.5, 1).setDepth(pos.y);
+      spr.setScale(.5).play('boss_'+id+'-rest');
       this.foes[id] = spr;
     }
 
@@ -103,7 +112,7 @@ export class PondsScene extends BaseScene {
 
     // Ника
     const start = this.ret ? { x: this.ret.x, y: this.ret.y } : PD.start;
-    this.nika = this.add.sprite(start.x, start.y, 'nika', `${this.dir}0`).setOrigin(0.5, 1).setDepth(start.y);
+    this.nika = this.add.sprite(start.x, start.y, this.heroTexture, `${this.dir}0`).setOrigin(0.5, 1).setDepth(start.y);
 
     const cam = this.cameras.main;
     cam.setBounds(0, 0, PD_W, PD_H);
@@ -112,10 +121,8 @@ export class PondsScene extends BaseScene {
     // интерфейс
     this.dialog = new DialogBox(this, 124, true);
     this.choice = new ChoiceBox(this, true);
-    const name = this.pinToScreen(this.text(4, 3, '4. Чистые Пруды', { size: 6, color: P.white, shadow: P.ink }).setDepth(90));
-    const hint = this.pinToScreen(this.text(W - 4, H - 3, 'стрелки — идти · ПРОБЕЛ — осмотреть · ESC — карта', { size: 5, color: P.white, shadow: P.ink, origin: [1, 1] }).setDepth(90));
-    this.tweens.add({ targets: [name, hint], alpha: 0, delay: 6000, duration: 800 });
-    this.hud = this.pinToScreen(this.text(W - 4, 3, '', { size: 6, color: P.gold, shadow: P.ink, origin: [1, 0] }).setDepth(90));
+    this.fieldHud('4. Чистые Пруды', 0x95ebd0);
+    this.hud = this.pinToScreen(this.text(W - 25, 6, '', { size: 6, color: P.gold, shadow: P.ink, origin: [1, 0] }).setDepth(90));
     this.refreshHud();
 
     this.onKey((a, e) => this.onDown(a, e), (a) => this.held.delete(a));
@@ -191,7 +198,7 @@ export class PondsScene extends BaseScene {
       this.tryMove(dx * SPEED * k * dt, 0);
       this.tryMove(0, dy * SPEED * k * dt);
       if (Math.hypot(this.nika.x - ox, this.nika.y - oy) > 0.01) {
-        this.nika.play(`nika-walk-${this.dir}`, true);
+        this.nika.play(`${this.heroTexture}-walk-${this.dir}`, true);
         this.stepT -= dt;
         if (this.stepT <= 0) { Sfx.step(); this.stepT = 0.28; }
       } else this.standStill();
@@ -297,7 +304,7 @@ export class PondsScene extends BaseScene {
     this.time.delayedCall(400, () => this.say([[NARR, id === 'typo' ? T.typoMeet : T.hushMeet]], () => {
       if (!spr) { this.encounter(id); return; }
       this.tweens.killTweensOf(spr);
-      spr.setTexture(`${id}_red`, 'idle').setAlpha(1);
+      spr.stop().setFrame('alert').setAlpha(1);
       Sfx.creak();
       this.chaser = { id, spr };
       this.busy = false;
@@ -370,6 +377,11 @@ export class PondsScene extends BaseScene {
   private checkPoem(order: number[]): void {
     const right = order.every((v, i) => v === i);
     if (!right) { this.say([[NARR, T.deskWrong]], () => { this.busy = false; }); return; }
+    this.held.clear();
+    this.pencil.start('Чистые Пруды   /   Бумажная птица',sketches.bird,()=>this.finishPoem(),()=>{this.busy=false;});
+  }
+
+  private finishPoem(){
     setFlag(this.s, 'ponds_poem');
     this.save();
     this.refreshHud();
@@ -382,8 +394,8 @@ export class PondsScene extends BaseScene {
   /** Письмо показывается над почтовым ящиком. */
   private showLetter(): void {
     if (this.letter) return;
-    const l = this.add.sprite(PD.mailbox.x, PD.mailbox.y - 20, 'letter', 'idle').setOrigin(0.5, 1).setDepth(PD.mailbox.y + 1);
-    this.tweens.add({ targets: l, y: l.y - 4, angle: { from: -4, to: 4 }, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    const l = this.add.sprite(PD.mailbox.x, PD.mailbox.y - 20, 'boss_letter', 'idle').setDisplaySize(36,36).setOrigin(0.5, 1).setDepth(PD.mailbox.y + 1);
+    l.play('boss_letter-rest');
     this.letter = l;
   }
 
@@ -398,7 +410,7 @@ export class PondsScene extends BaseScene {
       this.showLetter();
       const l = this.letter!;
       l.setScale(0.2);
-      this.tweens.add({ targets: l, scale: 1, duration: 400, ease: 'Back.easeOut' });
+      this.tweens.add({ targets: l, scale: .5, duration: 400, ease: 'Back.easeOut' });
       Sfx.whoosh();
       this.say([[NARR, T.letterWakes]], () => {
         cam.startFollow(this.nika, true, 0.12, 0.12);
@@ -470,12 +482,12 @@ export class PondsScene extends BaseScene {
       this.tweens.killTweensOf(spr);
       spr.setPosition(this.nika.x + 18, this.nika.y).setAlpha(1);
       if (result === 'spare') {
-        spr.setTexture(id, 'happy');
+        spr.stop().setFrame('happy');
         Sfx.magic();
         this.sparkles(spr.x, spr.y - 12, 8, P.mercy);
         this.tweens.add({ targets: spr, y: spr.y - 80, x: spr.x + 50, alpha: 0, duration: 1600, delay: 300, ease: 'Sine.easeIn', onComplete: () => spr.destroy() });
       } else {
-        spr.setTexture(id, 'hurt').setTint(hex(P.fog));
+        spr.stop().setFrame('hurt').setTint(hex(P.fog));
         Sfx.scatter();
         this.tweens.add({ targets: spr, alpha: 0, y: spr.y + 4, duration: 1200, ease: 'Quad.easeIn', onComplete: () => spr.destroy() });
       }
@@ -493,7 +505,7 @@ export class PondsScene extends BaseScene {
       if (result === 'spare' && s.items.length < BAG_MAX && !s.items.includes('stamp')) { s.items.push('stamp'); gotStamp = true; }
       this.save();
     }
-    const l = this.add.sprite(this.nika.x + 30, this.nika.y, 'letter', result === 'spare' ? 'happy' : 'hurt').setOrigin(0.5, 1).setDepth(this.nika.y);
+    const l = this.add.sprite(this.nika.x + 30, this.nika.y, 'boss_letter', result === 'spare' ? 'happy' : 'hurt').setDisplaySize(36,36).setOrigin(0.5, 1).setDepth(this.nika.y);
     if (result === 'spare') {
       Sfx.spare();
       this.sparkles(l.x, l.y - 20, 14, P.mercy);
@@ -549,7 +561,7 @@ export class PondsScene extends BaseScene {
   }
 
   private popExclaim(o: Phaser.GameObjects.Sprite): void {
-    const e = this.add.image(o.x, o.y - o.height - 4, 'exclaim').setOrigin(0.5, 1).setDepth(2000).setScale(0.2);
+    const e = this.add.image(o.x, o.y - o.displayHeight - 4, 'exclaim').setOrigin(0.5, 1).setDepth(2000).setScale(0.2);
     this.tweens.add({ targets: e, scale: 1, duration: 160, ease: 'Back.easeOut' });
     this.tweens.add({ targets: e, alpha: 0, delay: 900, duration: 200, onComplete: () => e.destroy() });
   }

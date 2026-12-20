@@ -156,6 +156,14 @@ export function drawTower(): HTMLCanvasElement {
       else col = hash(x >> 3, row, 55) > 0.8 ? P.brickLight : hash(x >> 3, row, 56) < 0.15 ? P.brickDark : P.brick;
       px(ctx, x, y, col);
     }
+  for(const cx of [185,221,259,295]){
+    const w=cx===185||cx===295?10:15;
+    for(let x=-w;x<=w;x++){
+      const top=136-Math.round(Math.sqrt(w*w-x*x));
+      fill(ctx,cx+x,top,1,337-top,x<2-w?'#261b3488':'#130f241c');
+      fill(ctx,cx+x,top,1,4,'#241c31aa');
+    }
+  }
   // цоколь
   // Два выступающих пояса кладки подчёркивают цилиндрический ствол.
   for (const y of [145, 245]) {
@@ -199,16 +207,16 @@ export function drawTower(): HTMLCanvasElement {
   // кронштейны галереи
   for (const bx of [132, 160, 320, 348]) for (let i = 0; i < 10; i++) fill(ctx, bx + (bx < 240 ? i : -i), 108 + i, 2, 1, P.woodDark);
 
-  // бак и крыша
-  for (let y = 24; y < 66; y++)
-    for (let x = 134; x < 346; x++) {
-      let col: string = (x - 134) % 12 === 0 ? P.metalDark : x > 326 ? P.metalDark : x < 142 ? P.metalDark : P.metal;
-      if ((y - 24) % 14 === 0) col = P.metalDark;
-      if ((y - 24) % 14 === 2 && (x - 134) % 6 === 3) col = P.metalLight; // заклёпки
-      px(ctx, x, y, col);
-    }
-  fillPoly(ctx, [[124, 30], [240, 0], [356, 30]], (x, y) => (x > 240 + (y * 0.3) ? P.roof2 : hash(x, y, 57) > 0.9 ? P.roof2 : P.roof));
-  fill(ctx, 124, 30, 232, 2, P.roof2);
+  // Кирпичный оголовок станционной башни с плоской крышкой.
+  for(let y=19;y<66;y++)for(let x=170;x<310;x++){
+    const row=Math.floor(y/3);
+    const seam=y%3===0||(x+row%2*4)%8===0;
+    px(ctx,x,y,seam?'#663e40':x<195?'#754040':hash(x>>3,row,6)>.55?'#a2543c':'#b36945');
+  }
+  for(const x of [182,213,252,289])fill(ctx,x,29,5,12,P.ink2);
+  fill(ctx,166,17,148,4,P.ink);
+  fill(ctx,171,16,138,1,P.wood);
+  fill(ctx,170,53,140,2,P.woodDark);
 
   // галерея: дощатый настил
   const [gx, gy, gw, gh] = GALLERY;

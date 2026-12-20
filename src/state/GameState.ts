@@ -41,7 +41,7 @@ export interface SaveData {
 export interface MetaData {
   version: 1;
   runsCompleted: number;
-  endingsSeen: ('good' | 'bad')[];
+  endingsSeen: ('good' | 'bad' | 'blank')[];
   /** Сколько новых игр подряд начато без гида (после 5 он возвращается). */
   gamesWithoutGuide?: number;
 }
@@ -165,9 +165,36 @@ export function applyGuideEvent(s: SaveData, e: GuideEvent): void {
   }
 }
 
-export function finishRun(meta: MetaData, s: SaveData): 'good' | 'bad' {
-  const ending = isBadRoute(s) ? 'bad' : 'good';
+export function endingFor(s: SaveData) {
+  if (isBadRoute(s) || hasFlag(s,'locked_eraser')) return 'bad';
+  const album = s.completed.every((c,i) => i === 0 ? c === 'calm' : c === 'spare')
+    && Array.from({length:8},(_,i)=>hasFlag(s,'page_8_'+i)).every(Boolean)
+    && Array.from({length:7},(_,i)=>hasFlag(s,'page_7_'+i)).every(Boolean);
+  // В первых восьми местах 14 Блёклых и 7 Хранителей, затем Землемер.
+  return album && !hasFlag(s,'repaired') && s.emptiness === 0 && s.memory >= 22 ? 'blank' : 'good';
+}
+
+export function finishRun(meta: MetaData, s: SaveData) {
+  const ending = endingFor(s);
   meta.runsCompleted += 1;
   if (!meta.endingsSeen.includes(ending)) meta.endingsSeen.push(ending);
   return ending;
+}
+
+export function roleOpen(id:string, meta:MetaData) {
+  if(id==='tracker') return meta.runsCompleted>0;
+  if(id==='musician') return meta.endingsSeen.some(e=>e==='good'||e==='blank');
+  if(id==='master') return meta.endingsSeen.includes('bad');
+  return id==='nika';
+}
+
+export function repairKeeper(s:SaveData) {
+  const i=s.completed.lastIndexOf('erase');
+  if(i<0 || s.heroId!=='master' || hasFlag(s,'repaired')) return false;
+  setFlag(s,'repaired');
+  s.completed[i]='spare';
+  s.erasedKeepers--;
+  s.emptiness--;
+  s.memory++;
+  return true;
 }

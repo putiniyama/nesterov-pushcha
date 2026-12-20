@@ -1,3 +1,4 @@
+import { loadArt } from '../art/loadArt';
 import { BaseScene } from './BaseScene';
 import { W, H } from '../config';
 import { P } from '../art/palette';
@@ -8,6 +9,8 @@ import { Sfx } from '../ui/sfx';
 /** Кадр 3: вопрос на чёрном экране — пауза перед выбором героя. */
 export class QuestionScene extends BaseScene {
   constructor() { super('Question'); }
+
+  preload() { loadArt(this, 'night_ponds_hd'); }
 
   create(): void {
     this.setup('#000000');
@@ -23,6 +26,7 @@ export class QuestionScene extends BaseScene {
         this.blink(press);
       }),
     );
+    this.tapToAdvance();
     this.onKey((a, e) => {
       if (a !== 'confirm' || e.repeat) return;
       if (!tw.done) { tw.skip(); return; }

@@ -43,6 +43,21 @@ export class SlotMenu {
     }));
     this.footer = s.text(W / 2, y + h - 10, '', { size: 5, color: P.pencil, origin: [0.5, 0] }).setDepth(201);
     this.objs = [g, head, this.footer, ...this.rows.flatMap((r) => [r.title, r.info])];
+    this.rows.forEach((_, i) => {
+      const row = s.add.zone(x + 3, y + 20 + i * 30, w - 6, 28).setOrigin(0)
+        .setDepth(202).setInteractive({ useHandCursor: true });
+      row.on('pointerdown', () => {
+        if (this.confirming && this.sel !== i) { this.handle('cancel'); return; }
+        this.sel = i;
+        this.refresh();
+        this.handle('confirm');
+      });
+      this.objs.push(row);
+    });
+    const close = s.text(x + w - 9, y + 6, 'Назад', { size: 7, color: P.paper, origin: [1, 0] })
+      .setDepth(202).setInteractive({ useHandCursor: true });
+    close.on('pointerdown', () => this.handle('cancel'));
+    this.objs.push(close);
     this.active = true;
     this.refresh();
   }
@@ -102,7 +117,8 @@ export class SlotMenu {
 function describe(sl: SlotData | null): string {
   if (!sl) return '— пусто —';
   const d = sl.data;
-  const hero = HEROES.find((h) => h.id === d.heroId)?.name ?? d.heroId;
+  const role = HEROES.find(h=>h.id===d.heroId);
+  const hero = role ? role.role.split(',')[0] : d.heroId;
   const place = LOCATIONS[d.current]?.name ?? '';
   const t = new Date(sl.savedAt);
   const pad = (n: number) => String(n).padStart(2, '0');

@@ -14,6 +14,8 @@ export class Typewriter {
   start(str: string, onDone?: () => void): void {
     this.timer?.remove();
     this.full = str;
+    const caption = document.getElementById('touch-caption');
+    if (caption) caption.textContent = str;
     this.shown = 0;
     this.done = false;
     this.target.setText('');
@@ -55,6 +57,8 @@ export class Typewriter {
   }
 
   destroy(): void {
+    const caption = document.getElementById('touch-caption');
+    if (caption?.textContent===this.full) caption.textContent='';
     this.timer?.remove();
   }
 }

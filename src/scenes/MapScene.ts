@@ -1,6 +1,10 @@
+import { loadArt } from '../art/loadArt';
+import { chapterStatus, points, routeTarget } from '../data/route';
+import { chapterArt } from '../art/storybook';
+import { hasFlag, repairKeeper } from '../state/GameState';
 import Phaser from 'phaser';
 import { BaseScene, Action } from './BaseScene';
-import { W, H } from '../config';
+import { W } from '../config';
 import { P, hex } from '../art/palette';
 import { composeMap, Reveal, MAP_W, MAP_H } from '../art/map';
 import { LOCATIONS } from '../data/locations';
@@ -13,7 +17,12 @@ import { Session, Storage, Slots } from '../state/storage';
 import { SaveData, nextGuideEvent, applyGuideEvent, completedCount, isGameFinished, GuideEvent } from '../state/GameState';
 import type { Dir } from '../art/characters';
 
-const STORK_DX = 13;
+const STORK_DX = 21;
+const mint = '#93e6c8';
+function standing(i:number) {
+  const {x,y} = points[i];
+  return i===7 ? {x:x+18,y:y-2} : {x,y:y-9};
+}
 
 /** Кадр 6: карта Нестеровского района. Точки открываются по одной. */
 export class MapScene extends BaseScene {
@@ -22,6 +31,16 @@ export class MapScene extends BaseScene {
   private stork?: Phaser.GameObjects.Sprite;
   private nodes!: Phaser.GameObjects.Graphics;
   private pulse!: Phaser.GameObjects.Graphics;
+  private postcard!: Phaser.GameObjects.Image;
+  private chapter!: Phaser.GameObjects.Text;
+  private task!: Phaser.GameObjects.Text;
+  private album!: Phaser.GameObjects.Text;
+  private labels: Phaser.GameObjects.Text[] = [];
+  private numbers: Phaser.GameObjects.Text[] = [];
+  private nextLabel!: Phaser.GameObjects.Text;
+  private action!: Phaser.GameObjects.Text;
+  private secondary!: Phaser.GameObjects.Text;
+  private secondaryKey!: Phaser.GameObjects.Text;
   private title!: Phaser.GameObjects.Text;
   private status!: Phaser.GameObjects.Text;
   private toast!: Phaser.GameObjects.Text;
@@ -32,6 +51,12 @@ export class MapScene extends BaseScene {
   private busy = false; // идёт сцена с гидом
 
   constructor() { super('Map'); }
+
+  preload() {
+    const unlocked = Session.save?.unlocked ?? 0;
+    const sheets = LOCATIONS.slice(0,unlocked+1).map(l=>chapterArt(l.id)[0]);
+    loadArt(this,...new Set(sheets));
+  }
 
   create(): void {
     this.setup(P.ink);
@@ -44,50 +69,78 @@ export class MapScene extends BaseScene {
     if (isGameFinished(this.s)) { this.scene.start('Ending'); return; }
 
     this.drawMap();
-    this.add.image(0, 0, 'map').setOrigin(0, 0);
-    this.text(312, 92, 'ЛИТВА', { size: 5, color: P.border, origin: [0.5, 0.5] }).setAngle(90);
-    this.text(176, 176, 'ПОЛЬША', { size: 5, color: P.border, origin: [0.5, 1] });
-
-    // лёгкий туман поверх карты
-    for (const [key, y, a, ms] of [['fog_light', 20, 0.18, 40000], ['fog_dark', 120, 0.22, 52000]] as const) {
-      const f1 = this.add.image(0, y, key).setOrigin(0, 0).setAlpha(a);
-      const f2 = this.add.image(W, y, key).setOrigin(0, 0).setAlpha(a);
-      this.tweens.add({ targets: [f1, f2], x: `-=${W}`, duration: ms, repeat: -1 });
+    this.add.image(89, 11, 'map').setOrigin(0).setDisplaySize(240, 152).setTint(0xb4d3cd);
+    for (const [y, duration] of [[32, 38000], [119, 51000]]) {
+      const fog = this.add.image(0, y, 'fog_light').setOrigin(0).setAlpha(.12);
+      this.tweens.add({targets: fog, x: -70, duration, repeat: -1, yoyo: true});
     }
-
-    this.pulse = this.add.graphics();
+    const frame = this.add.graphics();
+    frame.fillStyle(hex(P.ink)).fillRect(0,0,W,18).fillRect(0,18,99,139).fillRect(0,157,W,23);
+    frame.fillStyle(hex(P.ink3)).fillRect(0,18,W,.5).fillRect(99,18,.5,139).fillRect(0,157,W,.6).fillRect(8,133,83,.5);
+    frame.fillStyle(hex(P.gold)).fillRect(8,5,1.5,8);
+    this.text(14,4,'НЕСТЕРОВСКИЙ РАЙОН',{size:8});
+    this.text(195,5,'J   Скетчбук',{size:7,color:P.gold,origin:[.5,0]});
+    this.button(164,0,62,18,()=>this.go('Journal'));
+    this.status = this.text(299,5,'',{size:7.4,color:mint,origin:[1,0]});
     this.nodes = this.add.graphics();
-    this.drawNodes();
-    LOCATIONS.forEach((l) => this.text(l.x, l.y - 0.5, String(l.id + 1), { size: 5, color: P.ink, origin: [0.5, 0.5] }));
+    this.pulse = this.add.graphics();
+    this.tweens.add({targets:this.pulse,alpha:.48,duration:820,repeat:-1,yoyo:true});
+    this.labels = [];
+    this.numbers = [];
+    points.forEach(({x,y,label},i) => {
+      this.numbers.push(this.text(x,y-.5,String(i+1),{size:6.8,color:P.ink,origin:[.5,.5]}));
+      const dx = [1,1,0,-6,6,-6,1,3,-23][i], dy = [12,12,12,12,10,11,11,12,0][i];
+      this.labels.push(this.text(x+dx,y+dy,label,{size:7,shadow:P.ink,origin:[.5,.5]}));
+      this.button(x-10,y-9,20,19,() => i === this.s.current ? this.enter() : this.select(i));
+    });
+    this.nextLabel = this.text(0,0,'ДАЛЬШЕ',{size:6.6,color:P.gold,shadow:P.ink,origin:[.5,.5]});
+    this.chapter = this.text(8,25,'',{size:7,color:P.gold});
+    frame.fillStyle(hex(P.pencil)).fillRect(8,38,83,47);
+    this.postcard = this.add.image(9,39,...chapterArt(this.s.current)).setOrigin(0);
+    this.title = this.text(8,90,'',{size:9.3,lineSpacing:0});
+    this.task = this.text(8,118,'',{size:7.5});
+    this.album = this.text(8,140,'',{size:6.7,color:P.paperDark});
+    this.button(8,38,83,47,() => this.go('Album'));
+    this.button(8,134,83,20,() => this.go('Album'));
+    this.button(8,86,83,45,() => this.s.completed[this.s.current] ? this.go('Revisit') : this.enter());
+    this.action = this.shortcut(8,101,'Пробел',true,() => this.enter());
+    this.secondary = this.shortcut(111,68,'B',false,() => this.secondaryAction());
+    this.shortcut(181,80,'← →',false,() => this.select(this.s.current+1), () => this.select(this.s.current-1)).setText('Маршрут');
+    this.shortcut(264,55,'Esc',false,() => this.openMenu()).setText('Меню');
+    this.toast = this.text(210,22,'',{size:7,color:P.white,shadow:P.ink,origin:[.5,0],wrap:202,align:'center'}).setDepth(50);
 
-    // верхняя и нижняя плашки
-    const g = this.add.graphics();
-    g.fillStyle(hex(P.ink), 0.85).fillRect(0, 0, W, 11).fillRect(0, H - 13, W, 13);
-    g.fillStyle(hex(P.ink3), 1).fillRect(0, 11, W, 1).fillRect(0, H - 14, W, 1);
-    this.text(4, 2, 'Нестеровский район', { size: 6, color: P.paper });
-    this.status = this.text(W - 4, 2, '', { size: 6, color: P.gold, origin: [1, 0] });
-    this.title = this.text(4, H - 11, '', { size: 7, color: P.white });
-    this.text(W - 4, H - 10, '← → идти  ПРОБЕЛ войти  ESC меню', { size: 5, color: P.pencil, origin: [1, 0] });
-    this.toast = this.text(W / 2, 18, '', { size: 6, color: P.paper, origin: [0.5, 0] }).setDepth(50);
-
-    const here = LOCATIONS[this.s.current];
-    this.nika = this.add.sprite(here.x, here.y + 3, 'nika', 'down0').setOrigin(0.5, 1).setDepth(10);
-    // Phaser переиспользует объект сцены, поэтому поле нужно сбросить:
-    // иначе во втором прохождении здесь осталась бы ссылка на уничтоженного аиста.
-    this.stork = undefined;
-    if (this.s.guide.present) {
-      this.stork = this.add.sprite(here.x + STORK_DX, here.y + 3, 'stork', 'idle').setOrigin(0.5, 1).setDepth(9).play('stork-idle');
-    }
+    const here = standing(this.s.current);
+    this.nika = this.add.sprite(here.x,here.y,this.heroTexture,'down0').setOrigin(.5,1).setScale(.91).setDepth(10);
+    this.stork = this.s.guide.present
+      ? this.add.sprite(here.x+STORK_DX,here.y,'stork','idle').setOrigin(.5,1).setScale(.78).setDepth(9).play('stork-idle')
+      : undefined;
     this.dialog = new DialogBox(this);
     this.menu = new ChoiceBox(this);
     this.slots = new SlotMenu(this);
     this.refreshLabels();
     this.onKey((a, e) => this.handle(a, e));
-
-    this.time.delayedCall(450, () => this.runGuide());
+    this.busy = !!nextGuideEvent(this.s);
+    if (this.busy) this.time.delayedCall(450, () => this.runGuide());
   }
 
-  // ---------- карта ----------
+  private button(x:number, y:number, w:number, h:number, run:()=>void) {
+    this.add.zone(x,y,w,h).setOrigin(0).setInteractive({useHandCursor:true}).on('pointerdown',()=>{
+      if (!this.leaving && !this.moving && !this.busy && !this.menu.active && !this.slots.active && !this.dialog.active) run();
+    });
+  }
+
+  private shortcut(x:number,w:number,key:string,primary:boolean,run:()=>void,previous?:()=>void) {
+    const keyText = this.text(x+3,168,key,{size:7,color:primary?P.ink:P.white,origin:[0,.5]});
+    if (key === 'B') this.secondaryKey = keyText;
+    const width = keyText.displayWidth + 7;
+    this.add.rectangle(x,162,width,13,hex(primary?P.gold:P.ink3)).setOrigin(0);
+    this.children.bringToTop(keyText);
+    if (previous) {
+      this.button(x,158,width/2,22,previous);
+      this.button(x+width/2,158,w-width/2,22,run);
+    } else this.button(x,158,w,22,run);
+    return this.text(x+width+4,168,'',{size:7.4,color:primary?P.gold:P.white,origin:[0,.5]});
+  }
 
   private drawMap(): void {
     const tex = (this.textures.exists('map')
@@ -103,35 +156,62 @@ export class MapScene extends BaseScene {
   }
 
   private drawNodes(): void {
-    const g = this.nodes;
-    g.clear();
+    const g = this.nodes.clear();
     this.pulse.clear();
-    this.tweens.killTweensOf(this.pulse);
-    LOCATIONS.forEach((l, i) => {
-      const done = this.s.completed[i];
-      const open = i <= this.s.unlocked;
-      const fillC = done === 'spare' || done === 'calm' ? P.gold : done === 'erase' ? P.ink3 : open ? P.paper : P.fog;
-      const edge = done === 'erase' ? P.red : open ? P.ink : P.ink3;
-      disc(g, l.x, l.y, 5, edge);
-      disc(g, l.x, l.y, 4, fillC);
-      if (done === 'erase') { // трещина
-        g.fillStyle(hex(P.red), 1).fillRect(l.x - 3, l.y - 1, 2, 1).fillRect(l.x - 1, l.y, 2, 1).fillRect(l.x + 1, l.y + 1, 2, 1);
+    const {current, unlocked, completed} = this.s;
+    const next = points[unlocked];
+    this.nextLabel.setVisible(current !== unlocked).setPosition(next.x, next.y-14);
+    if (current !== unlocked) this.pulse.fillStyle(hex(P.gold)).fillTriangle(next.x-2,next.y-10,next.x+2,next.y-10,next.x,next.y-7);
+    for (let i=1; i<=unlocked; i++) {
+      const {x,y} = points[i], a = points[i-1];
+      if (i === unlocked) {
+        for (let j=1; j<12; j++) g.fillStyle(hex(P.gold)).fillCircle(a.x+(x-a.x)*j/12,a.y+(y-a.y)*j/12,.8);
+      } else {
+        g.lineStyle(2,hex(P.ink),.7).lineBetween(a.x,a.y,x,y);
+        g.lineStyle(.85,hex(completed[i]==='erase'?P.hurt:mint)).lineBetween(a.x,a.y,x,y);
       }
-      if (open && !done) {
-        // пульсирующее кольцо вокруг доступной точки
-        ring(this.pulse, l.x, l.y, 7, P.gold);
-      }
+    }
+    points.forEach(({x,y},i) => {
+      const erased = completed[i] === 'erase';
+      const tone = i>unlocked ? P.pencil : erased ? P.hurt : completed[i] ? mint : P.gold;
+      if (i===current) this.pulse.lineStyle(.85,hex(P.gold)).strokeCircle(x,y,8.6);
+      g.fillStyle(hex(P.ink)).fillCircle(x,y,6).fillStyle(hex(tone)).fillCircle(x,y,4.8);
+      if (erased) g.lineStyle(1,hex(P.hurt)).lineBetween(x-4,y+5,x+4,y-5);
+      this.numbers[i].setColor(i>unlocked ? P.ink2 : P.ink);
+      this.labels[i].setVisible(i<=unlocked).setColor(i===current || i===unlocked ? P.gold : erased ? '#ffae9d' : P.white);
     });
-    this.pulse.setAlpha(1);
-    this.tweens.add({ targets: this.pulse, alpha: 0.2, duration: 600, yoyo: true, repeat: -1, ease: 'Stepped' });
   }
 
   private refreshLabels(): void {
-    const l = LOCATIONS[this.s.current];
-    const done = this.s.completed[this.s.current];
-    const mark = done === 'spare' || done === 'calm' ? '  (цвет вернулся)' : done === 'erase' ? '  (стёрто)' : '';
-    this.title.setText(`${l.id + 1}. ${l.name}${mark}`);
-    this.status.setText(`Спасено: ${this.s.completed.filter((c) => c === 'spare' || c === 'calm').length} / ${LOCATIONS.length}`);
+    const i = this.s.current, done = this.s.completed[i];
+    const info = chapterStatus(this.s,i);
+    this.chapter.setText('ГЛАВА   0'+(i+1));
+    this.title.setText(LOCATIONS[i].name.replace(' ','\n'));
+    this.task.setText(i===0 && !done ? info.objective : info.status).setColor(done==='erase'?'#ffae9d':done?mint:P.gold);
+    this.album.setText(info.album);
+    this.action.setText(info.action);
+    this.secondaryKey.setText(done ? 'R' : 'B');
+    this.secondary.setText(done ? 'Вернуться' : 'Альбом');
+    this.postcard.setTexture(...chapterArt(i)).setDisplaySize(81,45).setTint(done==='erase'?0x938498:0xffffff);
+    this.status.setText('В цвете   '+this.s.completed.filter(c => c==='spare'||c==='calm').length+' / '+LOCATIONS.length);
+    this.drawNodes();
+  }
+
+  private enter() {
+    if (this.s.completed[this.s.current]) { this.go('Album'); return; }
+    Sfx.confirm();
+    Storage.save(this.s);
+    this.go('LocationIntro', {id:this.s.current}, 500);
+  }
+
+  private secondaryAction() {
+    this.go(this.s.completed[this.s.current] ? 'Revisit' : 'Album');
+  }
+
+  private select(i:number) {
+    if (i<0 || i>=points.length || i===this.s.current) return;
+    if (i>this.s.unlocked) { Sfx.deny(); this.say('Сначала заверши главу '+(this.s.unlocked+1)+'.'); return; }
+    this.walkTo(i);
   }
 
   private say(msg: string): void {
@@ -143,55 +223,40 @@ export class MapScene extends BaseScene {
   // ---------- ввод и ходьба ----------
 
   private handle(a: Action, e: KeyboardEvent): void {
+    if (e.repeat && (a==='confirm' || a==='cancel')) return;
     if (this.dialog.handle(a)) return;
     if (this.slots.handle(a)) return;
     if (this.menu.active) { if (a === 'cancel') { Sfx.cancel(); this.menu.close(); } else this.menu.handle(a); return; }
     if (this.busy || this.moving) return;
+    if(e.code==='KeyB'){this.go('Album');return;}
     if (a === 'cancel') {
       Sfx.confirm();
       this.openMenu();
       return;
     }
-    if (a === 'confirm') {
-      if (e.repeat) return;
-      if (this.s.completed[this.s.current]) { Sfx.deny(); this.say('Здесь уже побывали. Иди дальше по тропе.'); return; }
-      Sfx.confirm();
-      Storage.save(this.s);
-      this.go('LocationIntro', { id: this.s.current }, 500);
-      return;
-    }
-    const v = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[a as 'up'];
-    if (!v) return;
-    // идём к соседней точке (предыдущей или следующей), которая лучше совпадает с направлением
-    const cur = LOCATIONS[this.s.current];
-    let best = -1, bestDot = 0.25;
-    for (const n of [this.s.current - 1, this.s.current + 1]) {
-      if (n < 0 || n >= LOCATIONS.length) continue;
-      const t = LOCATIONS[n];
-      const dx = t.x - cur.x, dy = t.y - cur.y, len = Math.hypot(dx, dy);
-      const dot = (dx * v[0] + dy * v[1]) / len;
-      if (dot > bestDot) { bestDot = dot; best = n; }
-    }
-    if (best < 0) return;
-    if (best > this.s.unlocked) { Sfx.deny(); this.say('Туман не пускает. Сначала верни цвет этому месту.'); return; }
-    this.walkTo(best);
+    if (e.code==='KeyR' && this.s.completed[this.s.current]) { this.secondaryAction(); return; }
+    if (e.code==='KeyJ') { this.go('Journal'); return; }
+    if (a==='confirm') { this.enter(); return; }
+    this.select(routeTarget(this.s,a));
   }
 
-  private walkTo(n: number): void {
-    const from = LOCATIONS[this.s.current], to = LOCATIONS[n];
+  private walkTo(destination: number): void {
+    const n = this.s.current + Math.sign(destination-this.s.current);
+    const from = standing(this.s.current), to = standing(n);
     const dx = to.x - from.x, dy = to.y - from.y;
     const dir: Dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down';
-    const ms = Math.hypot(dx, dy) * 28;
+    const ms = Math.min(1050,Math.hypot(dx, dy) * (destination===n?10:4));
     this.moving = true;
-    this.nika.play(`nika-walk-${dir}`);
+    this.nika.play(`${this.heroTexture}-walk-${dir}`);
     const steps = this.time.addEvent({ delay: 250, loop: true, callback: () => Sfx.step() });
     this.tweens.add({
-      targets: this.nika, x: to.x, y: to.y + 3, duration: ms, ease: 'Linear',
+      targets: this.nika, x: to.x, y: to.y, duration: ms, ease: 'Linear',
       onComplete: () => {
         steps.remove();
         this.nika.stop();
         this.nika.setFrame(`${dir === 'up' ? 'up' : 'down'}0`);
         this.s.current = n;
+        if (n !== destination) { this.walkTo(destination); return; }
         this.moving = false;
         Storage.save(this.s);
         this.refreshLabels();
@@ -199,26 +264,41 @@ export class MapScene extends BaseScene {
     });
     if (this.stork) {
       this.stork.setFlipX(dx > 0);
-      this.tweens.add({ targets: this.stork, x: to.x + (dx > 0 ? -STORK_DX : STORK_DX), y: to.y + 3, duration: ms, ease: 'Sine.easeInOut', onStart: () => this.stork?.play('stork-walk'), onComplete: () => this.stork?.play('stork-idle') });
+      this.tweens.add({ targets: this.stork, x: to.x + (dx > 0 ? -STORK_DX : STORK_DX), y: to.y, duration: ms, ease: 'Sine.easeInOut', onStart: () => this.stork?.play('stork-walk'), onComplete: () => this.stork?.play('stork-idle') });
     }
   }
 
   // ---------- меню: сохранения ----------
 
   private openMenu(): void {
-    this.menu.show(['Сохранить', 'Главное меню', 'Назад'], (i) => {
+    const options = ['Сохранить', 'Главное меню', 'Скетчбук', 'Альбом'];
+    if(this.s.heroId==='master' && this.s.erasedKeepers && !hasFlag(this.s,'repaired')) options.push('Вернуть место');
+    options.push('Назад');
+    this.menu.show(options, (i) => {
       if (i === 0) {
         this.slots.open('save', (n) => {
-          Slots.save(n, this.s);
+          if (!Slots.save(n, this.s)) {
+            Sfx.deny();
+            this.say('Не удалось сохранить игру в слот ' + n + '. Проверь место в браузере.');
+            return;
+          }
           Storage.save(this.s);
           Sfx.magic();
           this.say(`Сохранено в слот ${n}`);
         }, () => this.openMenu());
       } else if (i === 1) {
+        if (Storage.save(this.s)) this.go('Title');
+        else this.menu.show(['Остаться', 'Выйти без сохранения'], pick => {
+          if (pick === 1) this.go('Title');
+        }, 190, 'Запись не удалась. Выйти без сохранения?');
+      } else if(i===2) { this.go('Journal');
+      } else if(i===3){ this.go('Album');
+      } else if(options[i]==='Вернуть место' && repairKeeper(this.s)) {
         Storage.save(this.s);
-        this.go('Title');
+        this.drawMap(); this.refreshLabels(); Sfx.magic();
+        this.say('Рисунок восстановлен. Цвет вернулся.');
       }
-    });
+    }, 136, 'Меню карты');
   }
 
   // ---------- гид ----------
@@ -262,26 +342,9 @@ export class MapScene extends BaseScene {
       onComplete: () => {
         s.destroy();
         this.stork = undefined;
-        this.say(e === 'leave_bad' ? 'Тимофей улетел.' : `Дальше — сам. Пройдено мест: ${completedCount(this.s)}`);
+        this.say(e === 'leave_bad' ? 'Тимофей улетел.' : `Дальше — сама. Пройдено мест: ${completedCount(this.s)}`);
         done();
       },
     });
-  }
-}
-
-// пиксельные круги для точек
-function disc(g: Phaser.GameObjects.Graphics, cx: number, cy: number, r: number, c: string): void {
-  g.fillStyle(hex(c), 1);
-  for (let y = -r; y <= r; y++) {
-    const w = Math.floor(Math.sqrt(r * r + r * 0.6 - y * y));
-    g.fillRect(cx - w, cy + y, w * 2 + 1, 1);
-  }
-}
-
-function ring(g: Phaser.GameObjects.Graphics, cx: number, cy: number, r: number, c: string): void {
-  g.fillStyle(hex(c), 1);
-  for (let a = 0; a < 360; a += 6) {
-    const rad = (a * Math.PI) / 180;
-    g.fillRect(Math.round(cx + Math.cos(rad) * r), Math.round(cy + Math.sin(rad) * r), 1, 1);
   }
 }

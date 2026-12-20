@@ -1,3 +1,7 @@
+import { JournalScene } from './scenes/JournalScene';
+import { RevisitScene } from './scenes/RevisitScene';
+import { AlbumScene } from './scenes/AlbumScene';
+import { JourneyScene } from './scenes/JourneyScene';
 import Phaser from 'phaser';
 import { FRAME_WIDTH, FRAME_HEIGHT } from './config';
 import { BootScene } from './scenes/BootScene';
@@ -7,7 +11,7 @@ import { QuestionScene } from './scenes/QuestionScene';
 import { SelectScene } from './scenes/SelectScene';
 import { DetailScene } from './scenes/DetailScene';
 import { MapScene } from './scenes/MapScene';
-import { LocationIntroScene, LocationStubScene } from './scenes/LocationScenes';
+import { LocationIntroScene } from './scenes/LocationScenes';
 import { EndingScene } from './scenes/EndingScene';
 import { OpushkaScene } from './scenes/OpushkaScene';
 import { BattleScene } from './scenes/BattleScene';
@@ -15,6 +19,7 @@ import { TowerScene } from './scenes/TowerScene';
 import { PolyanaScene } from './scenes/PolyanaScene';
 import { PondsScene } from './scenes/PondsScene';
 import { BridgeScene } from './scenes/BridgeScene';
+import { setupTouch } from './ui/touch';
 import { setupDisplaySettings } from './ui/displaySettings';
 
 // Прокрутку страницы пробелом и стрелками гасит сам Phaser — см. GAME_CAPTURE в BaseScene.
@@ -44,7 +49,7 @@ async function start(): Promise<void> {
     roundPixels: true,
     audio: { noAudio: true }, // звуки синтезируем сами (src/ui/sfx.ts)
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-    scene: [BootScene, TitleScene, IntroScene, QuestionScene, SelectScene, DetailScene, MapScene, LocationIntroScene, LocationStubScene, OpushkaScene, TowerScene, PolyanaScene, PondsScene, BridgeScene, BattleScene, EndingScene],
+    scene: [BootScene, TitleScene, IntroScene, QuestionScene, SelectScene, DetailScene, MapScene, AlbumScene, JournalScene, RevisitScene, LocationIntroScene, OpushkaScene, TowerScene, PolyanaScene, PondsScene, BridgeScene, JourneyScene, BattleScene, EndingScene],
   });
 
   // Доступ к игре из консоли браузера: удобно отлаживать и прогонять сцены.
@@ -53,4 +58,5 @@ async function start(): Promise<void> {
 }
 
 setupDisplaySettings();
+setupTouch();
 void start();

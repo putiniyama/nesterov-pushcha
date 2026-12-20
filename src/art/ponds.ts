@@ -1,5 +1,5 @@
 import { P } from './palette';
-import { moonWash, windowGlow } from './nightLight';
+import { meadowAt, moonWash, windowGlow } from './nightLight';
 import { PixelGrid, makeCanvas, px, fill, disc, hash } from './pixels';
 import { seg } from './battle';
 import type { Face } from './enemies';
@@ -104,11 +104,7 @@ export function drawPonds(): HTMLCanvasElement {
   // трава сада: пятна тумана
   for (let y = 0; y < PD_H; y++)
     for (let x = 0; x < PD_W; x++) {
-      const h = hash(x, y, 110);
-      let col: string = h > 0.85 ? P.meadow2 : h < 0.12 ? P.meadowDark : P.meadow;
-      const patch = hash(x >> 4, y >> 4, 111);
-      if (hash(x, y, 112) < patch * patch * 0.5) col = h > 0.5 ? P.fogLight : P.fog;
-      px(ctx, x, y, col);
+      px(ctx, x, y, meadowAt(x, y, 110));
     }
 
   // дорожки: от входа к беседке, к кирхе и к почтовому ящику

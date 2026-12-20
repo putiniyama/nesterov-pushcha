@@ -1,3 +1,7 @@
+import { loadArt } from '../art/loadArt';
+import { roleOpen } from '../state/GameState';
+import { Session } from '../state/storage';
+const unlock = ['', 'Заверши игру', 'Путь Карандаша или Чистого листа', 'Путь Ластика'];
 import Phaser from 'phaser';
 import { BaseScene, Action, drawPanel } from './BaseScene';
 import { W, H } from '../config';
@@ -26,8 +30,11 @@ export class SelectScene extends BaseScene {
     this.sel = data?.sel ?? 0;
   }
 
+  preload() { loadArt(this, 'night_ponds_hd'); }
+
   create(): void {
     this.setup(P.ink);
+    HEROES.forEach(h=>h.open=roleOpen(h.id,Session.meta));
     this.nightBackdrop();
     this.text(W / 2, 8, QUESTION, { size: 9, color: P.paper, origin: [0.5, 0] });
     const total = HEROES.length * CARD_W + (HEROES.length - 1) * GAP;
@@ -36,10 +43,10 @@ export class SelectScene extends BaseScene {
     this.cards = HEROES.map((h, i) => {
       const x = x0 + i * (CARD_W + GAP);
       const frame = this.add.graphics();
-      const tex = h.open ? 'nika' : `locked_${h.id}`;
+      const tex = h.open ? h.id : `locked_${h.id}`;
       const sprite = this.add.sprite(CARD_W / 2, 64, tex, 'down0').setScale(2).setOrigin(0.5, 1);
-      const name = this.text(CARD_W / 2, 74, h.open ? h.name : '???', { size: 8, color: h.open ? P.white : P.pencil, origin: [0.5, 0] });
-      const sub = this.text(CARD_W / 2, 86, h.open ? h.role.split(',')[0] : 'Скоро', { size: 5, color: h.open ? P.paperDark : P.ink3, origin: [0.5, 0] });
+      const name = this.text(CARD_W / 2, 74, h.open ? h.name : h.role, { size: 8, color: h.open ? P.white : P.paperDark, origin: [0.5, 0] });
+      const sub = this.text(CARD_W / 2, 86, h.open ? h.role.split(',')[0] : 'Закрыто', { size: 5, color: h.open ? P.paperDark : P.fogLight, origin: [0.5, 0] });
       const kids: Phaser.GameObjects.GameObject[] = [frame, sprite, name, sub];
       if (!h.open) {
         const lock = this.add.graphics();
@@ -47,11 +54,17 @@ export class SelectScene extends BaseScene {
         kids.push(lock);
       }
       const box = this.add.container(x, y0, kids);
+      this.add.zone(x,y0,CARD_W,CARD_H).setOrigin(0).setInteractive({useHandCursor:true}).on('pointerdown',()=>{
+        if (this.leaving) return;
+        this.sel = i;
+        this.refresh();
+        this.handle('confirm');
+      });
       return { box, frame, sprite, baseY: y0 };
     });
 
     this.note = this.text(W / 2, 144, '', { size: 6, color: P.fogLight, origin: [0.5, 0] });
-    this.text(W / 2, H - 8, '← → выбрать    ПРОБЕЛ — подтвердить', { size: 5, color: P.pencil, origin: [0.5, 0] });
+    this.text(W / 2, H - 8, '← → выбрать    ПРОБЕЛ — подтвердить', { size: 6, color: P.paperDark, origin: [0.5, 0] });
     this.refresh();
     this.onKey((a, e) => this.handle(a, e));
   }
@@ -63,25 +76,25 @@ export class SelectScene extends BaseScene {
       drawPanel(c.frame, 0, 0, CARD_W, CARD_H, on ? P.ink2 : P.ink, on ? P.gold : P.ink3, 1);
       this.tweens.killTweensOf(c.box);
       this.tweens.add({ targets: c.box, y: on ? c.baseY - 4 : c.baseY, duration: 120, ease: 'Quad.easeOut' });
-      if (on && h.open) c.sprite.play('nika-walk-down');
+      if (on && h.open) c.sprite.play(h.id+'-walk-down');
       else { c.sprite.stop(); c.sprite.setFrame('down0'); }
     });
     const h = HEROES[this.sel];
-    this.note.setText(h.open ? h.ability : `${h.name} — ${h.ability.toLowerCase()}. Появится позже.`);
+    this.note.setText(h.open ? h.ability : unlock[this.sel]);
   }
 
-  private handle(a: Action, e: KeyboardEvent): void {
+  private handle(a: Action, e?: KeyboardEvent): void {
     if (a === 'left' || a === 'right') {
       this.sel = (this.sel + (a === 'left' ? -1 : 1) + HEROES.length) % HEROES.length;
       Sfx.move();
       this.refresh();
-    } else if (a === 'confirm' && !e.repeat) {
+    } else if (a === 'confirm' && !e?.repeat) {
       const h = HEROES[this.sel];
       if (!h.open) {
         Sfx.deny();
         const c = this.cards[this.sel];
         this.tweens.add({ targets: c.box, x: c.box.x + 2, duration: 40, yoyo: true, repeat: 3 });
-        this.note.setText('Этот герой пока спит. Загляни позже.');
+        this.note.setText(unlock[this.sel]);
         return;
       }
       Sfx.confirm();

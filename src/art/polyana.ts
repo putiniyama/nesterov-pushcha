@@ -1,5 +1,5 @@
 import { P } from './palette';
-import { moonWash, windowGlow } from './nightLight';
+import { meadowAt, moonWash, windowGlow } from './nightLight';
 import { PixelGrid, makeCanvas, px, fill, disc, hash } from './pixels';
 import { seg } from './battle';
 import type { Face } from './enemies';
@@ -338,12 +338,7 @@ export function drawPolyana(): HTMLCanvasElement {
   // трава: выцветшая, ближе к холму и лесу — серее
   for (let y = 0; y < PY_H; y++)
     for (let x = 0; x < PY_W; x++) {
-      const h = hash(x, y, 85);
-      let col: string = h > 0.85 ? P.meadow2 : h < 0.12 ? P.meadowDark : P.meadow;
-      // туман съел часть цвета — пятнами, а не ровной рябью
-      const patch = hash(x >> 4, y >> 4, 86);
-      if (hash(x, y, 99) < patch * patch * 0.55) col = h > 0.5 ? P.fogLight : P.fog;
-      px(ctx, x, y, col);
+      px(ctx, x, y, meadowAt(x, y, 85));
     }
   for (let i = 0; i < 700; i++) {
     const x = Math.floor(hash(i, 3, 87) * PY_W), y = 60 + Math.floor(hash(i, 4, 87) * 236);

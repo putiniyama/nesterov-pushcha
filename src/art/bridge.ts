@@ -1,52 +1,12 @@
-import { makeCanvas, PixelGrid } from './pixels';
+import { PixelGrid } from './pixels';
 import { P } from './palette';
 import { seg } from './battle';
 import type { Face } from './enemies';
 
-export const BRIDGE_WIDTH = 660;
-export const DECK = 105;
-export const JOINTS = [112, 292, 460];
-export const SPAN = 44;
-
-/** Вид с насыпи. Панорама используется и в бою на мосту. */
-export function bridgeView(): HTMLCanvasElement {
-  const [canvas, c] = makeCanvas(BRIDGE_WIDTH, 180);
-  const sky = c.createLinearGradient(0, 0, 0, 180);
-  sky.addColorStop(0, '#182039'); sky.addColorStop(0.52, '#bc9387'); sky.addColorStop(1, '#283d53');
-  c.fillStyle = sky; c.fillRect(0, 0, BRIDGE_WIDTH, 180);
-  const disc = (x: number, y: number, r: number, color: string) => {
-    c.fillStyle = color; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
-  };
-  disc(375, 49, 13, '#f2d5a5');
-  for (let x = 0; x < BRIDGE_WIDTH; x++) {
-    const hill = 75 + Math.sin(x / 47) * 7 + Math.sin(x / 17) * 2;
-    c.fillStyle = '#66677a'; c.fillRect(x, hill, 1, 100);
-    c.fillStyle = '#384955'; c.fillRect(x, hill + 11 + Math.sin(x / 29) * 7, 1, 90);
-  }
-  const river = c.createLinearGradient(0, 91, 0, 180);
-  river.addColorStop(0, '#85949e'); river.addColorStop(1, '#253d55');
-  c.fillStyle = river; c.fillRect(0, 94, BRIDGE_WIDTH, 86);
-  for (let i = 0; i < 280; i++) {
-    const x = (i * 193) % BRIDGE_WIDTH, y = 95 + (i * 31) % 85;
-    c.fillStyle = Math.abs(x - 375) < (y - 70) / 3 ? '#d9b393' : '#688594';
-    c.fillRect(x, y, 2 + i % 12, 1);
-  }
-  for (const x of [48, 208, 385, 550]) {
-    c.fillStyle = '#353c48'; c.fillRect(x, 109, 16, 54);
-    c.fillStyle = '#63656a'; c.fillRect(x + 2, 112, 5, 48);
-    c.fillStyle = '#283945'; c.fillRect(x - 3, 157, 22, 6);
-  }
-  for (let x = 0; x < BRIDGE_WIDTH; x++) {
-    if (JOINTS.some(j => x >= j && x < j + SPAN)) continue;
-    c.fillStyle = P.woodDark; c.fillRect(x, DECK, 1, 7);
-    c.fillStyle = x % 9 === 0 ? P.woodDark : P.wood; c.fillRect(x, DECK - 2, 1, 2);
-    c.fillStyle = P.metal; c.fillRect(x, DECK - 4, 1, 1);
-    c.fillStyle = P.ink3; c.fillRect(x, DECK + 6 + Math.abs(12 - x % 24), 1, 3);
-    if (x % 18 === 0) { c.fillRect(x, DECK - 14, 2, 12); }
-    c.fillRect(x, DECK - 14, 1, 1);
-  }
-  return canvas;
-}
+// Токаревка. Пять одинаковых сводов, длина виадука к высоте около 5:1.
+export const ARCH_STEP = 57;
+export const FIRST_ARCH = 46;
+export const BANK = 151;
 
 export function bridgeActor(id: string, face: Face): PixelGrid {
   const g = new PixelGrid(40, 42);

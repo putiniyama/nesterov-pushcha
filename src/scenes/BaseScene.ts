@@ -1,7 +1,9 @@
+import { Session } from '../state/storage';
+import { Sketch } from '../ui/Sketch';
 import Phaser from 'phaser';
 import { W, H, ZOOM, FRAME_HEIGHT, FONT_FAMILY, FONT_SCALE } from '../config';
 import { P, hex } from '../art/palette';
-import { unlockAudio } from '../ui/sfx';
+import { Sfx, unlockAudio } from '../ui/sfx';
 
 /** slow — C / CTRL: замедлить Искру в бою (зажать). */
 export type Action = 'confirm' | 'cancel' | 'up' | 'down' | 'left' | 'right' | 'slow' | 'other';
@@ -31,16 +33,29 @@ export interface TextOpts {
 
 /** Общая база: камера с зумом, текст в реальных пикселях, ввод, переходы. */
 export abstract class BaseScene extends Phaser.Scene {
+  protected get heroTexture() {
+    const id = Session.save?.heroId;
+    return id && this.textures.exists(id) ? id : 'nika';
+  }
+
   protected leaving = false;
+  protected pencil!: Sketch;
 
   /** Вызывать первой строкой в create(). */
   protected setup(bg: string = P.ink): void {
+    const caption = document.getElementById('touch-caption');
+    if (caption) caption.textContent = '';
     this.leaving = false;
+    this.pencil = new Sketch(this);
     const cam = this.cameras.main;
     cam.setZoom(ZOOM);
     cam.centerOn(W / 2, H / 2);
     cam.setBackgroundColor(bg);
     cam.fadeIn(280, 0, 0, 0);
+  }
+
+  protected ambience(place:string){
+    this.time.addEvent({delay:place==='museum'?1000:3600,loop:true,callback:()=>Sfx.ambience(place)});
   }
 
   /** Кадр ночного пейзажа под текстом. Заполняет экран без растяжения. */
@@ -52,6 +67,12 @@ export abstract class BaseScene extends Phaser.Scene {
 
   /** Низкая луна отбрасывает тень той же формы, что крона, скамья или фонарь. */
   protected sceneryProp(x: number, y: number, key: string): Phaser.GameObjects.Image {
+    const sizes:Record<string,number>={op_tree:60,op_pine:56,py_appletree:67,op_bush:30,pd_blossom:66,pd_maple:69,op_log:36,pd_gazebo:65,op_rock:21};
+    const size=sizes[key];
+    if(size){
+      this.add.ellipse(x,y,size*.7,size*.12,hex(P.night),.33).setDepth(.55);
+      return this.add.image(x,y,'foliage',key).setOrigin(.5,.91).setDisplaySize(size,size).setDepth(y);
+    }
     const image = this.add.image(x, y, key).setOrigin(0.5, 1).setDepth(y);
     if (image.height >= 12) {
       this.add.image(x, y, key).setOrigin(0.5, 1).setScale(0.9, 0.28)
@@ -90,9 +111,15 @@ export abstract class BaseScene extends Phaser.Scene {
     const down = (e: KeyboardEvent) => {
       unlockAudio();
       if (this.leaving) return;
-      handler(KEYMAP[e.code] ?? 'other', e);
+      const action=KEYMAP[e.code] ?? 'other';
+      if(this.pencil.active){ if(!e.repeat)this.pencil.down(action); return; }
+      handler(action,e);
     };
-    const up = (e: KeyboardEvent) => onUp?.(KEYMAP[e.code] ?? 'other', e);
+    const up = (e: KeyboardEvent) => {
+      const action=KEYMAP[e.code] ?? 'other';
+      this.pencil.up(action);
+      onUp?.(action,e);
+    };
     kb.on('keydown', down);
     kb.on('keyup', up);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -125,9 +152,31 @@ export abstract class BaseScene extends Phaser.Scene {
     return obj;
   }
 
+  protected fieldHud(label: string, tint: number) {
+    const bar = this.pinToScreen(this.add.graphics().setDepth(88));
+    const name = this.pinToScreen(this.text(10, 6, label, {size:7, color:P.paper}).setDepth(90));
+    bar.fillStyle(0x0b1728,.89).fillRect(4,3,name.displayWidth+12,14);
+    bar.fillStyle(tint).fillRect(4,3,1,14).fillRect(6,9,2,2);
+    const hint = this.pinToScreen(this.text(160,171,'Стрелки  ·  идти      Пробел  ·  осмотреть      Esc  ·  карта',
+      {size:6, color:P.paper,origin:[.5,.5]}).setDepth(90));
+    const shade = this.pinToScreen(this.add.rectangle(160,171,hint.displayWidth+16,13,0x0b1728,.88).setDepth(89));
+    this.tweens.add({targets:[hint,shade], alpha:0, delay:5500,duration:750});
+    for(let i=0;i<16;i++){
+      const p=this.pinToScreen(this.add.rectangle((i*67)%320,34+i*47%120,.8,.8,tint,.6).setDepth(-200));
+      this.tweens.add({targets:p,alpha:0,y:'-=10',x:'+=5',duration:1700+i*143,yoyo:true,repeat:-1});
+    }
+  }
+
+  protected tapToAdvance() {
+    this.add.zone(160,90,320,180).setInteractive({useHandCursor:true}).on('pointerdown',()=>{
+      this.input.keyboard?.emit('keydown',new KeyboardEvent('keydown',{code:'Space'}));
+      this.input.keyboard?.emit('keyup',new KeyboardEvent('keyup',{code:'Space'}));
+    });
+  }
+
   /** Мигающая подсказка. */
   protected blink(obj: Phaser.GameObjects.GameObject & { alpha: number }, ms = 500): Phaser.Tweens.Tween {
-    return this.tweens.add({ targets: obj, alpha: 0.15, duration: ms, yoyo: true, repeat: -1, ease: 'Stepped' });
+    return this.tweens.add({ targets: obj, alpha: 0.65, duration: ms, yoyo: true, repeat: -1, ease: 'Stepped' });
   }
 }
 
@@ -146,15 +195,13 @@ export function drawPanel(g: Phaser.GameObjects.Graphics, x: number, y: number, 
   g.fillRect(x + w - 1, y + 1, 1, h - 2);
   // Отблеск вдоль верхнего канта и серебряные уголки.
   if (w >= 40 && h >= 16) {
-    if (fillColor === P.ink || fillColor === P.ink2) {
-      g.fillStyle(hex(P.water2), 0.12).fillRoundedRect(x + 2, y + 2, w - 4, h / 3, 1);
-      g.fillStyle(hex(P.night), 0.3).fillRect(x + 2, y + h - 4, w - 4, 2);
-    }
-    g.fillStyle(hex(P.water2), 0.45).fillRect(x + 5, y + 2, w - 10, 1);
-    g.fillStyle(hex(P.ink3), 0.8).fillRect(x + 4, y + h - 2, w - 8, 0.5);
-    for (const edge of [x + 2, x + w - 5]) {
-      g.fillStyle(hex(border), 0.8).fillRect(edge, y + 1.5, 3, 0.5);
-      g.fillRect(edge, y + h - 2, 3, 0.5);
+    const accent = fillColor===P.paper ? P.rustDark : P.gold;
+    g.fillStyle(hex(accent),.9);
+    for (const [left,top] of [[true,true],[true,false],[false,true],[false,false]]) {
+      const dx=left?1:-1, dy=top?1:-1;
+      const cx=left?x:x+w-1, cy=top?y:y+h-1;
+      g.fillRect(cx,cy,dx*7,dy).fillRect(cx,cy,dx,dy*6);
+      g.fillRect(cx+dx*3,cy+dy*3,dx,dy);
     }
   }
   g.fillStyle(hex(P.moon), 0.85);

@@ -1,3 +1,4 @@
+import { sketches } from '../data/drawing';
 import Phaser from 'phaser';
 import { BaseScene, Action, PIN_DX, PIN_DY } from './BaseScene';
 import { W, H } from '../config';
@@ -65,6 +66,7 @@ export class PolyanaScene extends BaseScene {
 
   create(): void {
     this.setup(P.fog);
+    this.ambience('woods');
     if (!Session.save) { this.scene.start('Title'); return; }
     const s = (this.s = Session.save);
     this.busy = false;
@@ -101,7 +103,8 @@ export class PolyanaScene extends BaseScene {
     // вожак на холме
     const st = this.stallionState();
     if (st !== 'erase') {
-      const spr = this.add.sprite(PY.stallion.x, PY.stallion.y, st === 'spare' ? 'stallion_gold' : 'stallion', st === 'spare' ? 'happy' : 'idle').setOrigin(0.5, 1).setDepth(PY.stallion.y);
+      const spr = this.add.sprite(PY.stallion.x, PY.stallion.y, 'boss_stallion', st === 'spare' ? 'happy' : 'idle').setDisplaySize(55,55).setOrigin(0.5, 1).setDepth(PY.stallion.y);
+      if(!st)spr.play('boss_stallion-rest');
       this.stallion = spr;
       this.solids.push([PY.stallion.x - 14, PY.stallion.y - 4, 28, 4]);
       if (!st) this.time.addEvent({ delay: 2600, loop: true, callback: () => { if (!this.busy && Math.random() < 0.5) this.paw(); } });
@@ -110,14 +113,13 @@ export class PolyanaScene extends BaseScene {
     // Блёклые
     for (const id of FOES) {
       if (id === 'saddle' && this.flag('polyana_saddle_spare')) {
-        this.add.sprite(PY.saddle.x, PY.saddle.y - 4, 'saddle', 'happy').setOrigin(0.5, 1).setDepth(PY.saddle.y + 3);
+        this.add.sprite(PY.saddle.x, PY.saddle.y - 4, 'boss_saddle', 'happy').setScale(.5).setOrigin(0.5, 1).setDepth(PY.saddle.y + 3);
         continue;
       }
       if (this.foeDone(id)) continue;
       const pos = PY[id];
-      const spr = this.add.sprite(pos.x, pos.y - (id === 'saddle' ? 4 : 0), id, 'idle').setOrigin(0.5, 1).setDepth(pos.y + 3);
-      if (id === 'gadfly') this.tweens.add({ targets: spr, y: spr.y - 5, x: spr.x + 4, duration: 380, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-      else this.tweens.add({ targets: spr, angle: { from: -3, to: 3 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      const spr = this.add.sprite(pos.x, pos.y - (id === 'saddle' ? 4 : 0), 'boss_'+id, 'idle').setOrigin(0.5, 1).setDepth(pos.y + 3);
+      spr.setScale(.5).play('boss_'+id+'-rest');
       this.foes[id] = spr;
     }
 
@@ -128,9 +130,11 @@ export class PolyanaScene extends BaseScene {
     // герои
     const start = this.ret ? { x: this.ret.x, y: this.ret.y } : PY.start;
     this.dir = 'right';
-    this.nika = this.add.sprite(start.x, start.y, 'nika', `${this.dir}0`).setOrigin(0.5, 1).setDepth(start.y);
+    this.nika = this.add.sprite(start.x, start.y, this.heroTexture, `${this.dir}0`).setOrigin(0.5, 1).setDepth(start.y);
     if (s.guide.present) {
-      this.stork = this.add.sprite(start.x - 14, start.y + 2, 'stork', 'idle').setOrigin(0.5, 1).setFlipX(true).setDepth(start.y).play('stork-idle');
+      const birdY=start.x<34?start.y-12:start.y + 2;
+      this.stork = this.add.sprite(Math.max(12,start.x-21),birdY,'stork','idle')
+        .setOrigin(.5,1).setFlipX(true).setDepth(birdY).play('stork-idle');
     }
 
     const cam = this.cameras.main;
@@ -139,10 +143,8 @@ export class PolyanaScene extends BaseScene {
 
     // интерфейс
     this.dialog = new DialogBox(this, 124, true);
-    const name = this.pinToScreen(this.text(4, 3, '3. Ясная Поляна', { size: 6, color: P.white, shadow: P.ink }).setDepth(90));
-    const hint = this.pinToScreen(this.text(W - 4, H - 3, 'стрелки — идти · ПРОБЕЛ — осмотреть · ESC — карта', { size: 5, color: P.white, shadow: P.ink, origin: [1, 1] }).setDepth(90));
-    this.tweens.add({ targets: [name, hint], alpha: 0, delay: 6000, duration: 800 });
-    this.herdText = this.pinToScreen(this.text(W - 4, 3, '', { size: 6, color: P.gold, shadow: P.ink, origin: [1, 0] }).setDepth(90));
+    this.fieldHud('3. Ясная Поляна', 0xf9de92);
+    this.herdText = this.pinToScreen(this.text(W - 25, 6, '', { size: 6, color: P.gold, shadow: P.ink, origin: [1, 0] }).setDepth(90));
     this.refreshHerd();
 
     this.onKey((a, e) => this.onDown(a, e), (a) => this.held.delete(a));
@@ -224,9 +226,9 @@ export class PolyanaScene extends BaseScene {
       this.tryMove(dx * SPEED * k * dt, 0);
       this.tryMove(0, dy * SPEED * k * dt);
       if (Math.hypot(this.nika.x - ox, this.nika.y - oy) > 0.01) {
-        this.nika.play(`nika-walk-${this.dir}`, true);
+        this.nika.play(`${this.heroTexture}-walk-${this.dir}`, true);
         this.trail.push({ x: this.nika.x, y: this.nika.y });
-        if (this.trail.length > 60) this.trail.shift();
+        if (this.trail.length > 180) this.trail.shift();
         this.stepT -= dt;
         if (this.stepT <= 0) { Sfx.step(); this.stepT = 0.28; }
       } else this.standStill();
@@ -274,9 +276,9 @@ export class PolyanaScene extends BaseScene {
     let acc = 0;
     for (let i = this.trail.length - 1; i > 0; i--) {
       acc += Math.hypot(this.trail[i].x - this.trail[i - 1].x, this.trail[i].y - this.trail[i - 1].y);
-      if (acc >= 18) { target = this.trail[i - 1]; break; }
+      if (acc >= 21) { target = this.trail[i - 1]; break; }
     }
-    if (!target) return;
+    if (!target || (acc < 21 && this.trail.length < 180)) return;
     const d = Math.hypot(target.x - s.x, target.y - s.y);
     if (d < 0.5) { s.play('stork-idle', true); return; }
     s.play('stork-walk', true);
@@ -337,7 +339,7 @@ export class PolyanaScene extends BaseScene {
       if (!spr) { this.encounter(id); return; }
       // после слов — Блёклый краснеет по контуру и медленно идёт на Нику
       this.tweens.killTweensOf(spr);
-      spr.setTexture(`${id}_red`, 'idle').setAngle(0);
+      spr.stop().setFrame('alert').setAngle(0);
       Sfx.creak();
       this.chaser = { id, spr };
       this.busy = false;
@@ -361,7 +363,10 @@ export class PolyanaScene extends BaseScene {
   private paw(): void {
     const st = this.stallion;
     if (!st) return;
-    this.tweens.add({ targets: st, angle: -8, duration: 160, yoyo: true, ease: 'Quad.easeOut' });
+    st.stop().setFrame('ready');
+    this.time.delayedCall(330,()=>{
+      if(st.active&&st.frame.name==='ready')st.play('boss_stallion-rest');
+    });
     if (this.dist(st.x, st.y) < 200) Sfx.hoof();
   }
 
@@ -454,7 +459,10 @@ export class PolyanaScene extends BaseScene {
       this.look(any ? fill(POLYANA.horseNeed) : POLYANA.horseNeedNone);
       return;
     }
-    this.paintHorse(i);
+    this.busy=true;
+    this.standStill();
+    this.held.clear();
+    this.pencil.start('Подкова   /   '+coat,sketches.hoof,()=>this.paintHorse(i),()=>{this.busy=false;});
   }
 
   /** Ника дорисовывает коня его мастью. Последний конь — просыпается вожак. */
@@ -547,14 +555,14 @@ export class PolyanaScene extends BaseScene {
     const ex = pd.x + pd.w + 18;
     const inside = this.inPaddock(spot.x, spot.y);
     const midY = inside ? Phaser.Math.Clamp(spot.y, pd.y + 14, pd.y + pd.h - 6) : spot.y;
-    st.setFlipX(false);
+    st.setFlipX(false).play('boss_stallion-trot-idle');
     Sfx.hoof();
     this.tweens.add({
       targets: st, x: ex, y: midY, duration: 650, ease: 'Sine.easeIn',
       onUpdate: () => st.setDepth(st.y),
       onComplete: () => {
         if (!inside) {
-          this.tweens.add({ targets: st, x: spot.x, y: spot.y, duration: 400, ease: 'Sine.easeOut', onUpdate: () => st.setDepth(st.y), onComplete: done });
+          this.tweens.add({ targets: st, x: spot.x, y: spot.y, duration: 400, ease: 'Sine.easeOut', onUpdate: () => st.setDepth(st.y), onComplete: () => { st.stop().setFrame('idle'); done(); } });
           return;
         }
         // прыжок через изгородь: по дуге и поверх неё; кони расступаются
@@ -567,9 +575,9 @@ export class PolyanaScene extends BaseScene {
           onUpdate: (tw) => {
             const t = tw.getValue() ?? 0;
             st.setPosition(x0 + (spot.x - x0) * t, y0 + (spot.y - y0) * t - Math.sin(t * Math.PI) * 22);
-            st.setAngle(-12 * Math.cos(t * Math.PI));
+            st.stop().setFrame(t<.4?'ready':'cast');
           },
-          onComplete: () => { st.setAngle(0).setDepth(spot.y); Sfx.hoof(); this.cameras.main.shake(150, 0.003); done(); },
+          onComplete: () => { st.setFrame('idle').setDepth(spot.y); Sfx.hoof(); this.cameras.main.shake(150, 0.003); done(); },
         });
       },
     });
@@ -582,11 +590,11 @@ export class PolyanaScene extends BaseScene {
     const pd = PADDOCK;
     const ex = pd.x + pd.w + 18;
     const goHill = () => {
-      st.setFlipX(true);
+      st.setFlipX(true).play('boss_stallion-trot-happy');
       this.tweens.add({
         targets: st, x: PY.stallion.x, y: PY.stallion.y, duration: 800, ease: 'Sine.easeInOut',
         onUpdate: () => st.setDepth(st.y),
-        onComplete: () => { st.setFlipX(false); done(); },
+        onComplete: () => { st.stop().setFrame('happy').setFlipX(false); done(); },
       });
     };
     if (!this.inPaddock(st.x, st.y)) { goHill(); return; }
@@ -710,7 +718,7 @@ export class PolyanaScene extends BaseScene {
       this.tweens.killTweensOf(spr);
       spr.setPosition(this.nika.x + 18, this.nika.y).setDepth(this.nika.y).setAngle(0);
       if (result === 'spare') {
-        spr.setTexture(id, 'happy');
+        spr.stop().setFrame('happy');
         Sfx.magic();
         this.sparkles(spr.x, spr.y - 12, 8, P.mercy);
         if (id === 'gadfly') {
@@ -721,7 +729,7 @@ export class PolyanaScene extends BaseScene {
           this.tweens.add({ targets: spr, x: PY.saddle.x, y: PY.saddle.y - 4, duration: 900, delay: 300, ease: 'Sine.easeInOut', onUpdate: () => spr.setDepth(spr.y + 3) });
         }
       } else {
-        spr.setTexture(id, 'hurt').setTint(hex(P.fog));
+        spr.stop().setFrame('hurt').setTint(hex(P.fog));
         Sfx.scatter();
         this.tweens.add({ targets: spr, alpha: 0, y: spr.y + 4, duration: 1200, ease: 'Quad.easeIn', onComplete: () => spr.destroy() });
       }
@@ -748,14 +756,14 @@ export class PolyanaScene extends BaseScene {
       if (this.inPaddock(spot.x, spot.y)) this.makeRoom(spot, false);
       st.setPosition(spot.x, spot.y).setDepth(spot.y).setFlipX(spot.x < this.nika.x);
       this.tweens.killTweensOf(st);
-      st.setAngle(0);
+      st.stop().setAngle(0);
     }
     if (result === 'spare') {
       if (st) {
         st.setFrame('happy');
         Sfx.spare();
         this.tweens.add({ targets: st, alpha: 0.4, duration: 450, yoyo: true,
-          onYoyo: () => st.setTexture('stallion_gold', 'happy') });
+          onYoyo: () => st.setFrame('happy').setTint(0xffd272) });
         this.sparkles(st.x, st.y - 26, 14, P.gold);
       }
       this.herdCheer();
@@ -829,7 +837,7 @@ export class PolyanaScene extends BaseScene {
   }
 
   private popExclaim(o: Phaser.GameObjects.Sprite): void {
-    const e = this.add.image(o.x, o.y - o.height - 4, 'exclaim').setOrigin(0.5, 1).setDepth(2000).setScale(0.2);
+    const e = this.add.image(o.x, o.y - o.displayHeight - 4, 'exclaim').setOrigin(0.5, 1).setDepth(2000).setScale(0.2);
     this.tweens.add({ targets: e, scale: 1, duration: 160, ease: 'Back.easeOut' });
     this.tweens.add({ targets: e, alpha: 0, delay: 900, duration: 200, onComplete: () => e.destroy() });
   }

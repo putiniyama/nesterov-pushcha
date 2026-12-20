@@ -1,3 +1,4 @@
+import { loadArt } from '../art/loadArt';
 import { BaseScene } from './BaseScene';
 import { W, H } from '../config';
 import { P } from '../art/palette';
@@ -5,35 +6,37 @@ import { ENDINGS } from '../data/story';
 import { Typewriter } from '../ui/Typewriter';
 import { Sfx } from '../ui/sfx';
 import { Session, Storage } from '../state/storage';
-import { finishRun } from '../state/GameState';
+import { finishRun, isGameFinished } from '../state/GameState';
 
-/** Временная концовка: показывает ветку и закрывает прохождение. */
+/** Концовка: показывает ветку и закрывает прохождение. */
 export class EndingScene extends BaseScene {
   constructor() { super('Ending'); }
 
+  preload() { loadArt(this, 'homecoming'); }
+
   create(): void {
     const s = Session.save;
-    if (!s) { this.scene.start('Title'); return; }
+    if (!s || !isGameFinished(s)) { this.scene.start('Title'); return; }
     const kind = finishRun(Session.meta, s);
-    Storage.saveMeta(Session.meta);
-    Storage.clearSave();
+    if (Storage.saveMeta(Session.meta)) Storage.clearSave();
     Session.save = null;
 
     const e = ENDINGS[kind];
-    this.setup(kind === 'good' ? P.ink2 : '#000000');
-    this.nightBackdrop('title_bg', kind === 'good' ? 0.52 : 0.18);
-    this.text(W / 2, 20, kind === 'good' ? 'ХОРОШИЙ КОНЕЦ' : 'ПЛОХОЙ КОНЕЦ', { size: 6, color: kind === 'good' ? P.gold : P.red, origin: [0.5, 0] });
-    this.text(W / 2, 32, e.title, { size: 14, color: P.white, origin: [0.5, 0] });
-    const body = this.text(24, 64, '', { size: 7, wrap: W - 48, lineSpacing: 3 });
-    const tw = new Typewriter(this, body, kind === 'good' ? 1.1 : 0.6);
+    this.setup(kind !== 'bad' ? P.ink2 : '#000000');
+    this.add.image(160,90,'homecoming',kind).setDisplaySize(324,183);
+    this.add.image(160,90,'scrim').setDisplaySize(W,H);
+    this.panel(7, 104, 306, 58, P.ink, kind==='bad'?P.red:P.gold, .9);
+    this.text(16, 108, e.title, { size: 10, color: P.gold });
+    if (kind==='blank') this.text(303, 111, 'ВСЕ 22 ВСТРЕЧИ БЕЗ ПОТЕРЬ', { size: 6, color: P.gold, origin: [1,0] });
+    const body = this.text(16, 122, '', { size: 8, wrap: W - 32, lineSpacing: 2 });
+    const tw = new Typewriter(this, body, kind !== 'bad' ? 1.1 : 0.6);
     const press = this.text(W / 2, H - 14, 'ПРОБЕЛ — в главное меню', { size: 6, color: P.gold, origin: [0.5, 0] }).setVisible(false);
-    const note = Session.meta.runsCompleted === 1 ? 'В следующем прохождении Тимофея уже не будет.' : '';
     tw.start(e.lines.join('\n'), () => {
       press.setVisible(true);
       this.blink(press);
-      if (note) this.text(W / 2, H - 26, note, { size: 5, color: P.fogLight, origin: [0.5, 0] });
     });
-    kind === 'good' ? Sfx.magic() : Sfx.sad();
+    kind !== 'bad' ? Sfx.magic() : Sfx.sad();
+    this.tapToAdvance();
     this.onKey((a, ev) => {
       if (a !== 'confirm' || ev.repeat) return;
       if (!tw.done) { tw.skip(); return; }

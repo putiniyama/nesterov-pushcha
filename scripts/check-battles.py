@@ -1,0 +1,222 @@
+from playwright.sync_api import sync_playwright
+import os
+from pathlib import Path
+
+# Run against a local Vite server. This context never touches a player's storage.
+chapters = [
+ ['scarecrow'], ['draft','pigeon','vane'], ['gadfly','saddle','stallion'],
+ ['typo','hush','letter'], ['nut','horn','rail'], ['moth','photo','case'],
+ ['wolf','lost','deer'], ['wave','reed','catfish'], ['surveyor']
+]
+places = ['Opushka','Tower','Polyana','Ponds','Bridge'] + ['Journey']*4
+out = os.environ.get('BATTLE_SCREENS')
+with sync_playwright() as p:
+    browser=p.chromium.launch(args=['--enable-unsafe-swiftshader'])
+    t=browser.new_page(viewport={'width':960,'height':540})
+    errors=[]
+    t.on('pageerror',lambda e:(errors.append(str(e)),print(e,flush=True)))
+    t.goto(os.environ.get('GAME_URL','http://127.0.0.1:5173/'))
+    t.wait_for_function("()=>window.game?.scene.isActive('Title')")
+    # Общие спрайты создаются только после выбора «Новая игра».
+    t.keyboard.press("Enter")
+    t.wait_for_function("()=>window.game?.scene.isActive('Intro')")
+    t.evaluate("""async()=>{
+      const src=performance.getEntriesByType('resource').find(r=>r.name.includes('/state/storage.ts')).name;
+      const {Session}=await import(src);
+      const {newGame,newMeta}=await import('/src/state/GameState.ts');
+      window.active=()=>game.scene.getScenes(true)[0];
+      window.prepare=(cfg)=>{
+        const s=Session.save=newGame('nika',newMeta());
+        s.current=s.unlocked=cfg.returnData.id;
+        s.memory=s.current*2;
+        s.guide.present=s.current<3;
+        s.guide.gone=s.current>=3?'farewell':null;
+        s.flags.push('tower_compass','tower_oil','polyana_apple','polyana_name','ponds_poem');
+        if(s.current>=6)s.flags.push('gift_case');
+        if(s.current>=7)s.flags.push('gift_deer');
+        s.items.push('feather','stamp','horseshoe','pie','berries');
+        if(s.current>=5){
+          const count=[5,5,7,8][s.current-5];
+          for(let j=0;j<count;j++)s.flags.push('page_'+s.current+'_'+j);
+          for(const key of ['moth','photo','wolf','lost','wave','reed']){
+            if(cfg.enemy===key)break;
+            s.flags.push('met_'+key);
+          }
+        }
+        active().scene.start('Battle',cfg);
+      };
+      const playTrial=(b,a,pressed)=>{
+        const press=k=>b.onDown(k,{repeat:false});
+        if(a.kind==='wind' && a.inTime)press(['up','right','down','left'][a.target]);
+        if(a.kind==='stamp' && a.inTime)press('confirm');
+        if(a.kind==='jump' && a.progress>.55 && pressed!==a.index){press('confirm');pressed=a.index;}
+        if(a.kind==='tracks' && a.lane!==a.target)press(a.lane<a.target?'down':'up');
+        if(a.kind==='glass'||a.kind==='atlas'||a.kind==='still'){
+          if(Math.abs(a.x-a.tx)>3)press(a.x<a.tx?'right':'left');
+          if((a.kind==='glass'||a.kind==='atlas') && Math.abs(a.y-a.ty)>3)press(a.y<a.ty?'down':'up');
+        }
+        if(a.kind==='tide' && Math.abs(a.y-a.tideY)>3)press(a.y<a.tideY?'down':'up');
+        return pressed;
+      };
+      window.wave=async (kind,turn,success)=>{
+        const b=active();
+        game.loop.sleep();
+        b.turn=turn-1;
+        b.attackDeck=[kind];
+        b.members.forEach(m=>{m.normal=m.normal??m.maxHp;m.hp=m.maxHp=200;}); // isolate patterns from retry transitions
+        b.protectedByAlbum=false;
+        b.mode='busy';
+        if(kind==='gallop')b.runAlong=b.enemy.acts.find(a=>a.run);
+        let complete=false,peak=0, Trial, pressed=-1, ticks=0, failure;
+        b.enemyTurn().then(()=>complete=true).catch(e=>failure=e);
+        try{
+          for(;ticks<560 && !complete;ticks++){
+            if(failure)throw failure;
+            if(b.mode==='text'||b.mode==='dialog')b.onDown('confirm',{repeat:false});
+            const a=b.trial;
+            b.held.clear();
+            if(a){
+              Trial=a;
+              if(success){
+                pressed=playTrial(b,a,pressed);
+              }
+            }
+            b.sys.step(b.time.now+25,25);
+            peak=Math.max(peak,b.bullets.length);
+            await Promise.resolve();
+          }
+          if(!complete||b.tele.length||b.bullets.length||b.trialView||b.mode==='trial') throw Error('unfinished '+kind+' '+b.mode);
+          if(!Trial && !peak)throw Error('empty '+kind);
+          if(Trial && (success ? Trial.correct!==Trial.count : Trial.correct>=Trial.count))throw Error(Trial.kind+' '+Trial.correct+'/'+Trial.count);
+          if(Trial && b.guardian && turn<=b.stats.minimum && b.turn!==(Trial.passed?turn:turn-1))throw Error('unearned phase');
+          return [Trial?.kind||kind,b.turnHits,peak];
+        }finally{
+          b.held.clear();
+          game.loop.wake();
+        }
+      };
+      window.playBattle=async path=>{
+        const b=active();
+        game.loop.sleep();
+        const press=k=>b.onDown(k,{repeat:false});
+        const actors=[b.enemySpr,...b.members.map(m=>m.spr)];
+        const origins=actors.map(s=>[s.x,s.y]);
+        const observed=actors.map(()=>new Set());
+        let pressed=-1,stage=null, rounds=0,usedBag=false;
+        try{
+          for(let i=0;i<9000&&!b.leaving;i++){
+            b.held.clear();
+            if(b.mode==='text'||b.mode==='dialog')press('confirm');
+            else if(b.mode==='cmd'){
+              let cmd=path==='erase'?0:b.mercy>=100?3:1;
+              if(b.members.length===1 && b.members[0].hp<36 && b.items.includes('feather') && cmd!==3)cmd=2;
+              if(path==='spare' && b.mercy>=100 && b.memberIdx===1 && b.members[0].plan?.cmd==='spare'){
+                cmd=2;usedBag=true;
+              }
+              for(let j=0;j<5 && b.cmdSel!==cmd;j++)press('right');
+              press('confirm');
+            }else if(b.mode==='list'){
+              let choice=0;
+              if(b.cmdSel===1 && b.listItems[0].label!==b.enemy.name){
+                const candidates=b.listItems.map((item,index)=>{
+                  const act=b.enemy.acts.find(a=>a.name===item.label);
+                  const score=!act?0:b.actsUsed.has(act.name)?act.repeatMercy:act.mercy;
+                  return {index,score};
+                }).sort((a,b)=>b.score-a.score);
+                choice=candidates[0].index;
+              }
+              if(b.cmdSel===2 && b.listItems.length>2)choice=usedBag?6:b.items.indexOf('feather');
+              for(let j=0;j<10 && b.listSel!==choice;j++)press('right');
+              if(!b.listTexts[choice].visible)throw Error('invisible item');
+              press('confirm');
+            }else if(b.mode==='bar'){
+              if(b.bars.some(a=>!a.stopped && a.x>=39 && a.x<48))press('confirm');
+            }else if(b.beatInput && b.boxText.text.endsWith('●'))press('confirm');
+            else if(b.mode==='dodge'){
+              // Выбираем направление по видимым препятствиям и их скоростям.
+              let best=-Infinity,dir=[];
+              for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++){
+                const len=Math.hypot(x,y)||1;
+                let score=0;
+                for(let n=1;n<=10;n++){
+                  const sec=n*.035;
+                  const px=Math.min(198,Math.max(122,b.spark.x+(x*72/len+b.wind)*sec));
+                  const py=Math.min(98,Math.max(44,b.spark.y+y*72/len*sec));
+                  score-=Math.hypot(px-160,py-71)*.004;
+                  for(const o of b.bullets){
+                    if(o.harmless>sec)continue;
+                    const ox=o.orbit?o.orbit.cx+o.orbit.r*Math.cos(o.orbit.a+o.orbit.w*sec):o.img.x+o.vx*sec;
+                    const oy=o.orbit?o.orbit.cy+o.orbit.r*Math.sin(o.orbit.a+o.orbit.w*sec):o.img.y+o.vy*sec;
+                    const distance=Math.max(Math.abs(px-ox)-o.w/2,Math.abs(py-oy)-o.h/2);
+                    if(distance<8)score-=(distance<2?80:8-distance)/n;
+                  }
+                }
+                if(score>best){best=score;dir=[x,y];}
+              }
+              if(dir[0])press(dir[0]>0?'right':'left');
+              if(dir[1])press(dir[1]>0?'down':'up');
+            }else if(b.mode==='trial'){
+              const a=b.trial;
+              if(a!==stage){pressed=-1;stage=a;}
+              pressed=playTrial(b,a,pressed);
+
+            }
+            b.sys.step(b.time.now+25,25);
+            await Promise.resolve();
+            if(!b.leaving)actors.forEach((s,j)=>{
+              if(s.angle!==0||s.x!==origins[j][0]||s.y!==origins[j][1])
+                throw Error('sliding actor '+s.texture.key+' '+s.frame.name);
+              observed[j].add(s.frame.name);
+            });
+            if(b.turn>rounds)rounds=b.turn;
+          }
+          if(!b.leaving)throw Error('stalled '+b.mode+' '+b.enemy.id+' '+b.turn+' '+b.mercy);
+          if(path==='erase'&&b.enemyHp===0){
+            for(const f of ['ready','swing','strike','recover']){
+              if(!observed[1].has(f))throw Error('missing attack frame '+f);
+            }
+            if(!observed[0].has('hurt'))throw Error('no hit reaction');
+          }
+          if(usedBag && b.items.length!==8)throw Error('lost reserved item');
+          return {rounds,hp:b.members.map(m=>m.hp),remaining:b.enemyHp,mercy:b.mercy,minimum:b.stats.minimum,usedBag};
+        }finally{game.loop.wake();}
+      };
+    }""")
+    for chapter,group in enumerate(chapters):
+        for enemy in group:
+            cfg=dict(enemy=enemy,returnTo=places[chapter],training=chapter==0,returnData=dict(id=chapter,enemy=enemy))
+            if os.environ.get("BATTLE_FULL"):
+                for path in ['spare','erase']:
+                    for attempt in range(3):
+                        t.evaluate('cfg=>prepare(cfg)',cfg)
+                        t.wait_for_function("id=>active()?.enemy?.id===id && active().mode==='text'",arg=enemy)
+                        result=t.evaluate("path=>playBattle(path)",path)
+                        print(enemy,path,result,flush=True)
+                        if any(result['hp']):break
+                        t.wait_for_function("()=>active().mode==='text'&&!active().leaving")
+                    assert any(result['hp'])
+                    assert result['rounds']>=result['minimum']
+                    t.wait_for_function("key=>game.scene.isActive(key)",arg=places[chapter])
+                    assert t.evaluate("active().sys.settings.data.result")==path
+                    assert not errors,errors
+                continue
+            t.evaluate('cfg=>prepare(cfg)',cfg)
+            t.wait_for_function("id=>active()?.enemy?.id===id && active().mode==='text'",arg=enemy)
+            attacks=t.evaluate("active().enemy.attacks")
+            if enemy=='stallion': attacks.append('gallop')
+            results=[]
+            for ix,attack in enumerate(attacks):
+                turn = (1 if ix==0 else 3) if chapter!=8 else [1,2,4][ix]
+                results.append(t.evaluate("([name,n])=>wave(name,n,false)",[attack,turn]))
+            if chapter:
+                turn=3 if chapter==8 else 2
+                for success in (False,True):
+                    results.append(t.evaluate("([n,s])=>wave(null,n,s)",[turn,success]))
+                if out and enemy==group[-1]:
+                    t.evaluate("n=>{const b=active();b.turn=n-1;b.mode='busy';b.members.forEach(m=>m.hp=m.maxHp=m.normal);b.refreshCards();void b.enemyTurn()}",turn)
+                    t.wait_for_function("()=>active()?.mode==='trial'")
+                    t.wait_for_timeout(380)
+                    t.screenshot(path=str(Path(out)/('Trial-'+enemy+'.png')))
+            print(enemy,results,flush=True)
+            assert not errors,errors
+    browser.close()

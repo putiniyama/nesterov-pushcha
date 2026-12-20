@@ -57,8 +57,8 @@ function nikaHead(g: PixelGrid, y0: number, dir: Dir): void {
 }
 
 /** outline=false — без обводки (для боевых поз, куда ещё дорисовываются предметы). */
-export function nikaFrame(dir: Dir, frame: number, outline = true): PixelGrid {
-  if (dir === 'right') return nikaFrame('left', frame, outline).mirrored();
+export function nikaFrame(dir: Dir, frame: number, outline = true, role = 'nika'): PixelGrid {
+  if (dir === 'right') return nikaFrame('left', frame, outline, role).mirrored();
   const g = new PixelGrid(HERO_W, HERO_H);
   const bob = frame === 2 || frame === 4 ? 1 : 0;
   const y0 = 1 + bob;
@@ -122,6 +122,27 @@ export function nikaFrame(dir: Dir, frame: number, outline = true): PixelGrid {
   }
 
   nikaHead(g, y0, dir);
+  if (role !== 'nika') {
+    const colors = role==='tracker' ? ['#488969','#92d58b','#204846']
+      : role==='musician' ? ['#8553aa','#efaae9','#4b356b'] : ['#ce6136','#ffaf63','#763430'];
+    const coat: string[] = [P.coat,P.coatLight,P.coatShade];
+    for (let i=0;i<g.data.length;i++) {
+      const shade = coat.indexOf(g.data[i] ?? '');
+      if (shade>=0) g.data[i]=colors[shade];
+    }
+    if (role==='tracker') {
+      g.rect(4,bob,8,3,colors[0]).rect(2,3+bob,12,1,colors[2]).rect(4,2+bob,8,1,P.bag);
+      g.set(10,bob,P.gold).set(11,bob,P.white);
+    } else if (role==='musician') {
+      g.rect(5,bob,6,1,colors[1]).rect(4,y0,1,3,colors[1]).rect(11,y0,1,4,colors[1]);
+      g.rect(10,y0+3,3,4,colors[2]).rect(11,y0+4,2,2,colors[1]);
+      if (dir!=='left') g.rect(3,y0+3,2,4,colors[2]).rect(3,y0+4,1,2,colors[1]);
+    } else if (role==='master') {
+      g.rect(3,y0+2,10,1,P.bagDark).rect(4,y0+1,3,3,P.gold).rect(8,y0+1,3,3,P.gold);
+      g.set(5,y0+2,P.water2).set(9,y0+2,P.water2);
+      g.rect(4,y0+14,7,2,P.bagDark).rect(7,y0+14,2,2,P.gold);
+    }
+  }
   return outline ? g.outline() : g;
 }
 
@@ -152,61 +173,7 @@ export function lockedHero(kind: LockedHero): PixelGrid {
   return g;
 }
 
-// ---------- Аист Тимофей (смотрит влево) ----------
-
-export const STORK_W = 18;
-export const STORK_H = 24;
-
-export function storkFrame(frame: 'idle' | 'idle2' | 'step1' | 'step2' | 'fly1' | 'fly2'): PixelGrid {
-  const g = new PixelGrid(STORK_W, STORK_H);
-  if (frame === 'fly1' || frame === 'fly2') {
-    const up = frame === 'fly1';
-    // тело горизонтально
-    g.rect(6, 11, 8, 4, P.stork);
-    g.rect(7, 15, 6, 1, P.storkShade);
-    g.rect(2, 10, 4, 2, P.stork); // шея
-    g.rect(0, 9, 3, 2, P.stork); // голова
-    g.set(1, 9, P.eye);
-    g.rect(0, 11, 1, 1, P.beak);
-    g.rect(14, 12, 3, 1, P.beak); // ноги назад
-    if (up) {
-      g.rect(8, 4, 5, 7, P.stork);
-      g.rect(9, 1, 6, 4, P.storkBlack);
-    } else {
-      g.rect(8, 15, 5, 5, P.stork);
-      g.rect(9, 19, 6, 3, P.storkBlack);
-    }
-    return g.outline();
-  }
-  const dy = frame === 'idle2' ? 1 : 0;
-  // голова и клюв
-  g.rect(4, 2 + dy, 4, 3, P.stork);
-  g.set(5, 3 + dy, P.eye);
-  g.rect(0, 4 + dy, 4, 1, P.beak);
-  g.rect(1, 5 + dy, 3, 1, P.beakDark);
-  // шея
-  g.rect(5, 5 + dy, 2, 4, P.stork);
-  g.set(6, 6 + dy, P.storkShade);
-  // тело
-  g.rect(6, 8, 7, 1, P.stork);
-  g.rect(5, 9, 9, 5, P.stork);
-  g.rect(6, 14, 7, 1, P.storkShade);
-  g.rect(10, 10, 5, 4, P.storkBlack); // крыло
-  g.rect(14, 11, 2, 2, P.storkBlack); // хвост
-  g.set(11, 10, P.ink3).set(12, 11, P.pencil).set(13, 12, P.ink3);
-  g.set(8, 11, P.storkShade).set(9, 12, P.storkShade);
-  // Несколько перьевых ступеней вместо плоского белого блока.
-  g.set(7, 10, P.storkShade).set(8, 10, P.stork);
-  g.set(7, 13, P.storkShade).set(8, 13, P.stork);
-  // ноги
-  for (const x of [7, 10]) {
-    const lifted = (frame === 'step1' && x === 7) || (frame === 'step2' && x === 10);
-    g.rect(x, 15, 1, lifted ? 3 : 7, P.beak);
-    if (lifted) g.rect(x - 1, 18, 2, 1, P.beak).rect(x - 2, 19, 2, 1, P.beak);
-    g.rect(lifted ? x - 4 : x - 2, lifted ? 20 : 22, 3, 1, P.beakDark);
-  }
-  return g.outline();
-}
+export { STORK_W, STORK_H, storkFrame, storkPortrait } from './stork';
 
 // ---------- портреты 32×32 для диалогов ----------
 
@@ -249,30 +216,5 @@ export function nikaPortrait(mood: 'calm' | 'surprised' = 'calm'): PixelGrid {
   g.rect(19, 26, 1, 6, P.coatShade);
   g.rect(8, 25, 4, 1, P.coatLight);
   g.rect(20, 25, 4, 1, P.coatShade);
-  return g;
-}
-
-export function storkPortrait(): PixelGrid {
-  const g = new PixelGrid(32, 32);
-  g.rect(0, 0, 32, 32, P.ink2);
-  // голова
-  g.rect(12, 6, 12, 10, P.stork);
-  g.rect(14, 4, 8, 2, P.stork);
-  g.rect(20, 7, 4, 7, P.storkShade);
-  g.rect(15, 9, 2, 2, P.eye);
-  g.set(15, 9, P.white);
-  g.rect(13, 8, 5, 1, P.storkShade); // бровь — ворчливая
-  // клюв
-  g.rect(1, 12, 12, 2, P.beak);
-  g.rect(3, 14, 10, 1, P.beakDark);
-  g.rect(1, 12, 2, 1, P.beakDark);
-  // шея и грудь
-  g.rect(14, 16, 8, 8, P.stork);
-  g.rect(19, 16, 3, 8, P.storkShade);
-  g.rect(10, 24, 18, 8, P.stork);
-  g.rect(24, 22, 8, 10, P.storkBlack); // крыло
-  g.rect(22, 26, 2, 6, P.storkShade);
-  g.rect(12, 24, 3, 1, P.storkShade);
-  g.rect(15, 25, 3, 1, P.storkShade);
   return g;
 }

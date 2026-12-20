@@ -141,3 +141,11 @@ export function fillPoly(ctx: CanvasRenderingContext2D, poly: number[][], colorA
         if (c) px(ctx, x, y, c);
       }
 }
+
+export function seg(g: PixelGrid, x0: number, y0: number, x1: number, y1: number, c: string, t = 1): void {
+  const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+  for (let i = 0; i <= n; i++) {
+    const x = Math.round(x0 + ((x1 - x0) * i) / n), y = Math.round(y0 + ((y1 - y0) * i) / n);
+    g.rect(x, y, t, t, c);
+  }
+}

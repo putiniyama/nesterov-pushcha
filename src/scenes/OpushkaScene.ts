@@ -1,6 +1,6 @@
+import { sketches } from '../data/drawing';
 import Phaser from 'phaser';
 import { BaseScene, Action } from './BaseScene';
-import { W, H } from '../config';
 import { P, hex } from '../art/palette';
 import { OP, OP_W, OP_H, PROPS, walls } from '../art/opushka';
 import { OPUSHKA } from '../data/opushka';
@@ -46,6 +46,7 @@ export class OpushkaScene extends BaseScene {
 
   create(): void {
     this.setup(P.meadow);
+    this.ambience('woods');
     if (!Session.save) { this.scene.start('Title'); return; }
     this.s = Session.save;
     this.busy = false;
@@ -66,18 +67,20 @@ export class OpushkaScene extends BaseScene {
     this.add.ellipse(sc.x, sc.y, 20, 4, hex(P.dirtDark), 0.7).setDepth(1);
     const spared = hasFlag(this.s, 'opushka_spared');
     const erased = hasFlag(this.s, 'opushka_erased');
-    this.scare = this.add.sprite(sc.x, sc.y, 'scarecrow', spared ? 'happy' : 'idle').setOrigin(0.5, 1).setDepth(sc.y);
-    if (erased) this.scare.setTexture('hay_pile'); // от пугала осталась кучка соломы со шляпой
-    else this.tweens.add({ targets: this.scare, angle: this.scare.angle + 1.2, duration: 1800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.scare = this.add.sprite(sc.x, sc.y, 'boss_scarecrow', spared ? 'happy' : 'idle').setDisplaySize(47,47).setOrigin(0.5, 1).setDepth(sc.y);
+    if (erased) this.scare.setTexture('hay_pile').setScale(1); // от пугала осталась кучка соломы со шляпой
+    else if(!spared)this.scare.play('boss_scarecrow-rest');
     this.butterflies();
 
     // герои
     const back = this.result !== undefined;
     const start = back ? { x: sc.x - 30, y: sc.y + 10 } : OP.start;
     this.dir = 'right';
-    this.nika = this.add.sprite(start.x, start.y, 'nika', 'right0').setOrigin(0.5, 1).setDepth(start.y);
+    this.nika = this.add.sprite(start.x, start.y, this.heroTexture, 'right0').setOrigin(0.5, 1).setDepth(start.y);
     if (this.s.guide.present) {
-      this.stork = this.add.sprite(start.x - 16, start.y - 2, 'stork', 'idle').setOrigin(0.5, 1).setFlipX(true).setDepth(start.y - 2).play('stork-idle');
+      const birdY=start.x<34?start.y-12:start.y - 2;
+      this.stork = this.add.sprite(Math.max(12,start.x-21),birdY,'stork','idle')
+        .setOrigin(.5,1).setFlipX(true).setDepth(birdY).play('stork-idle');
     }
 
     // камера едет за Никой
@@ -88,9 +91,7 @@ export class OpushkaScene extends BaseScene {
     // интерфейс поверх
     this.dialog = new DialogBox(this, 124, true);
     this.choice = new ChoiceBox(this, true);
-    const name = this.pinToScreen(this.text(4, 3, '1. Опушка', { size: 6, color: P.white, shadow: P.ink }).setDepth(90));
-    const hint = this.pinToScreen(this.text(W - 4, H - 3, 'стрелки — идти · ПРОБЕЛ — осмотреть · ESC — карта', { size: 5, color: P.white, shadow: P.ink, origin: [1, 1] }).setDepth(90));
-    this.tweens.add({ targets: [name, hint], alpha: 0, delay: 6000, duration: 800 });
+    this.fieldHud('1. Опушка', 0xffdc7e);
 
     this.onKey((a, e) => this.onDown(a, e), (a) => this.held.delete(a));
     this.game.events.on(Phaser.Core.Events.BLUR, this.clearHeld, this);
@@ -157,9 +158,9 @@ export class OpushkaScene extends BaseScene {
       this.tryMove(0, dy * SPEED * k * dt);
       const moved = Math.hypot(this.nika.x - ox, this.nika.y - oy) > 0.01;
       if (moved) {
-        this.nika.play(`nika-walk-${this.dir}`, true);
+        this.nika.play(`${this.heroTexture}-walk-${this.dir}`, true);
         this.trail.push({ x: this.nika.x, y: this.nika.y });
-        if (this.trail.length > 60) this.trail.shift();
+        if (this.trail.length > 180) this.trail.shift();
         this.stepT -= dt;
         if (this.stepT <= 0) { Sfx.step(); this.stepT = 0.28; }
       } else this.standStill();
@@ -184,7 +185,7 @@ export class OpushkaScene extends BaseScene {
     this.nika.setPosition(nx, ny);
   }
 
-  /** Тимофей идёт следом по следам Ники, держась шагах в шестнадцати. */
+  /** Тимофей держит дистанцию, чтобы клюв не перекрывал Нику. */
   private followStork(dt: number): void {
     const s = this.stork;
     if (!s || this.busy) return;
@@ -192,9 +193,9 @@ export class OpushkaScene extends BaseScene {
     let acc = 0;
     for (let i = this.trail.length - 1; i > 0; i--) {
       acc += Math.hypot(this.trail[i].x - this.trail[i - 1].x, this.trail[i].y - this.trail[i - 1].y);
-      if (acc >= 18) { target = this.trail[i - 1]; break; }
+      if (acc >= 21) { target = this.trail[i - 1]; break; }
     }
-    if (!target) return;
+    if (!target || (acc < 21 && this.trail.length < 180)) return;
     const d = Math.hypot(target.x - s.x, target.y - s.y);
     if (d < 0.5) { s.play('stork-idle', true); return; }
     s.play('stork-walk', true);
@@ -257,7 +258,16 @@ export class OpushkaScene extends BaseScene {
         [TIM, OPUSHKA.feather.map((l) => l.replace('{num}', String(num)))],
         [NIKA, OPUSHKA.featherNika],
         [TIM, OPUSHKA.featherReply],
-      ], () => { this.busy = false; });
+        [NIKA, ['Тогда я срисую его. На случай, если опять потеряется.']],
+      ], () => {
+        this.clearHeld();
+        const resume=()=>{this.busy=false;};
+        this.pencil.start('Перо Тимофея   /   Проба карандаша',sketches.feather,()=>{
+          setFlag(this.s,'feather_sketch');
+          Storage.save(this.s);
+          this.talk([[TIM,['И чёрный кончик на месте! Сразу видно, моё.']]],resume);
+        },resume);
+      });
     });
   }
 
@@ -297,7 +307,7 @@ export class OpushkaScene extends BaseScene {
     setFlag(this.s, 'opushka_training');
     setFlag(this.s, r === 'spare' ? 'opushka_spared' : 'opushka_erased');
     Storage.save(this.s);
-    if (r === 'erase') { this.tweens.killTweensOf(this.scare); this.scare.setAngle(0).setTexture('hay_pile'); }
+    if (r === 'erase') { this.tweens.killTweensOf(this.scare); this.scare.stop().setTexture('hay_pile').setScale(1); }
     if (!this.stork) { this.busy = false; return; }
     this.talk([[TIM, r === 'spare' ? OPUSHKA.afterSpare : OPUSHKA.afterErase]], () => { this.busy = false; });
   }
@@ -354,7 +364,7 @@ export class OpushkaScene extends BaseScene {
   }
 
   private popExclaim(o: Phaser.GameObjects.Sprite): void {
-    const e = this.add.image(o.x, o.y - o.height - 4, 'exclaim').setOrigin(0.5, 1).setDepth(500).setScale(0.2);
+    const e = this.add.image(o.x, o.y - o.displayHeight - 4, 'exclaim').setOrigin(0.5, 1).setDepth(500).setScale(0.2);
     this.tweens.add({ targets: e, scale: 1, duration: 160, ease: 'Back.easeOut' });
     this.tweens.add({ targets: e, alpha: 0, delay: 900, duration: 200, onComplete: () => e.destroy() });
   }

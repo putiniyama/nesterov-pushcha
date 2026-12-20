@@ -1,5 +1,5 @@
 import { P } from './palette';
-import { moonWash } from './nightLight';
+import { meadowAt, moonWash } from './nightLight';
 import { PixelGrid, makeCanvas, px, fill, disc, hash } from './pixels';
 
 // Локация 1 «Опушка»: широкая поляна у кромки леса, огород с пугалом,
@@ -92,11 +92,7 @@ export function drawOpushka(): HTMLCanvasElement {
   // трава с дизерингом; ближе к лесу темнее
   for (let y = 0; y < OP_H; y++)
     for (let x = 0; x < OP_W; x++) {
-      const h = hash(x, y, 1);
-      const shade = y < 58 ? (58 - y) / 30 : 0;
-      let col: string = h > 0.82 ? P.meadow2 : h < 0.12 ? P.meadowDark : P.meadow;
-      if (shade > 0 && hash(x, y, 2) < shade) col = P.meadowDark;
-      px(ctx, x, y, col);
+      px(ctx, x, y, meadowAt(x, y, 1));
     }
   // кочки травы
   for (let i = 0; i < 900; i++) {
