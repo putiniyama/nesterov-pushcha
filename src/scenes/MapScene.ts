@@ -105,7 +105,11 @@ export class MapScene extends BaseScene {
     this.button(8,86,83,45,() => this.s.completed[this.s.current] ? this.go('Revisit') : this.enter());
     this.action = this.shortcut(8,101,'Пробел',true,() => this.enter());
     this.secondary = this.shortcut(111,68,'B',false,() => this.secondaryAction());
-    this.shortcut(181,80,'← →',false,() => this.select(this.s.current+1), () => this.select(this.s.current-1)).setText('Маршрут');
+    const step = (primary: Action, fallback: Action) => {
+      const target = routeTarget(this.s, primary);
+      this.select(target !== this.s.current ? target : routeTarget(this.s, fallback));
+    };
+    this.shortcut(181,80,'←↑↓→',false,() => step('right','down'), () => step('left','up')).setText('Маршрут');
     this.shortcut(264,55,'Esc',false,() => this.openMenu()).setText('Меню');
     this.toast = this.text(210,22,'',{size:7,color:P.white,shadow:P.ink,origin:[.5,0],wrap:202,align:'center'}).setDepth(50);
 

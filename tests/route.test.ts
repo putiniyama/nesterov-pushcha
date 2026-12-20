@@ -6,16 +6,27 @@ import { Slots, Storage } from '../src/state/storage';
 import { mercyGain } from '../src/data/combat';
 import { CALL_STORK, type ActInfo } from '../src/data/battles';
 
-test('Весь маршрут можно пролистать в обе стороны, у озера стрелка вверх ведёт на высоту',()=>{
+test('Стрелки на карте ведут по визуальному направлению тропы на всех точках маршрута',()=>{
   const s = newGame('nika',newMeta());
+  const keys = ['left','right','up','down'] as const;
   points.forEach(({x,y,label},i)=>{
     s.current = i;
     assert.ok(label && x>108 && x<310 && y>30 && y<145);
-    if (i>0) assert.equal(routeTarget(s,'left'),i-1);
-    if (i<8) assert.equal(routeTarget(s,'right'),i+1);
-    if (i===7) assert.equal(routeTarget(s,'up'),8);
-    if (i===8) assert.equal(routeTarget(s,'down'),7);
+    const reachable = new Set(keys.map(k => routeTarget(s,k)));
+    if (i>0) assert.ok(reachable.has(i-1), `от точки ${i+1} нельзя вернуться к ${i}`);
+    if (i<8) assert.ok(reachable.has(i+1), `от точки ${i+1} нельзя перейти к ${i+2}`);
   });
+  // Верхний участок идёт справа налево: Опушка (1) ← Башня (2) ← Ясная Поляна (3)
+  s.current = 0; assert.equal(routeTarget(s,'left'),1); assert.equal(routeTarget(s,'right'),0);
+  s.current = 1; assert.equal(routeTarget(s,'right'),0); assert.equal(routeTarget(s,'left'),2);
+  s.current = 2; assert.equal(routeTarget(s,'right'),1); assert.equal(routeTarget(s,'left'),3); assert.equal(routeTarget(s,'down'),3);
+  // Левый поворот у Чистых Прудов (4): вверх → 3, вправо → 5
+  s.current = 3; assert.equal(routeTarget(s,'up'),2); assert.equal(routeTarget(s,'right'),4); assert.equal(routeTarget(s,'left'),3);
+  // Нижний участок идёт слева направо: 5 → 6 → 7 → 8 ↑ 9
+  s.current = 4; assert.equal(routeTarget(s,'left'),3); assert.equal(routeTarget(s,'down'),5);
+  s.current = 6; assert.equal(routeTarget(s,'left'),5); assert.equal(routeTarget(s,'right'),7);
+  s.current = 7; assert.equal(routeTarget(s,'up'),8); assert.equal(routeTarget(s,'left'),6);
+  s.current = 8; assert.equal(routeTarget(s,'down'),7);
 });
 
 test('Подсказка карты учитывает завершение, альбом и восстановление места',()=>{

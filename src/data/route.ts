@@ -39,13 +39,34 @@ export function chapterStatus(s: SaveData, id: number) {
   };
 }
 
-// Влево и вправо листают главы по порядку. Вертикальные стрелки следуют изгибам тропы.
+const DIRS: Record<string, readonly [number, number]> = {
+  left: [-1, 0],
+  right: [1, 0],
+  up: [0, -1],
+  down: [0, 1],
+};
+
+// Стрелки на карте ведут по визуальному направлению тропы к ближайшему соседнему узлу.
 export function routeTarget(s: SaveData, key: string) {
+  const dir = DIRS[key];
   const current = s.current;
-  if (key === 'left') return current - 1;
-  if (key === 'right') return current + 1;
-  if (key !== 'up' && key !== 'down') return current;
-  const dy = (i: number) => ((points[i]?.y ?? points[current].y) - points[current].y) * (key === 'up' ? -1 : 1);
-  const candidate = dy(current + 1) >= dy(current - 1) ? current + 1 : current - 1;
-  return dy(candidate) > 0 ? candidate : current;
+  if (!dir) return current;
+  const from = points[current];
+  if (!from) return current;
+  let best = current;
+  let bestScore = 0;
+  for (const next of [current - 1, current + 1]) {
+    const to = points[next];
+    if (!to) continue;
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const len = Math.hypot(dx, dy);
+    if (!len) continue;
+    const score = (dx * dir[0] + dy * dir[1]) / len;
+    if (score > bestScore) {
+      bestScore = score;
+      best = next;
+    }
+  }
+  return best;
 }
