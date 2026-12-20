@@ -1,8 +1,14 @@
+import { Sfx, unlockAudio } from './sfx';
+
 export function setupDisplaySettings(): void {
   const shell = document.querySelector<HTMLElement>('#game-shell')!;
+  const root = document.querySelector<HTMLElement>('#game-settings')!;
   const settings = document.querySelector<HTMLButtonElement>('#settings-toggle')!;
   const panel = document.querySelector<HTMLElement>('#settings-panel')!;
   const fullscreen = document.querySelector<HTMLButtonElement>('#fullscreen-toggle')!;
+  const fullscreenLabel = fullscreen.querySelector<HTMLElement>('.item-label')!;
+  const sound = document.querySelector<HTMLButtonElement>('#sound-toggle')!;
+  const soundLabel = sound.querySelector<HTMLElement>('.item-label')!;
   const status = document.querySelector<HTMLElement>('#fullscreen-status')!;
   let switching = false;
 
@@ -17,10 +23,18 @@ export function setupDisplaySettings(): void {
   }
 
   function refresh(): void {
-    fullscreen.textContent = document.fullscreenElement === shell
-      ? 'Выйти из полноэкранного режима'
-      : 'Полноэкранный режим';
+    fullscreenLabel.textContent = document.fullscreenElement === shell
+      ? 'Выйти из полного экрана'
+      : 'Полный экран';
     fullscreen.disabled = !document.fullscreenEnabled;
+    soundLabel.textContent = Sfx.isMuted() ? 'Звук: выкл' : 'Звук: вкл';
+  }
+
+  function toggleSound(): void {
+    unlockAudio();
+    const muted = Sfx.toggleMute();
+    if (!muted) Sfx.confirm();
+    refresh();
   }
 
   async function toggleFullscreen(): Promise<void> {
@@ -45,27 +59,55 @@ export function setupDisplaySettings(): void {
     }
   }
 
+  // Не пропускаем клики и наведение по меню настроек в холст Phaser под ним.
+  for (const type of ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'mousemove']) {
+    root.addEventListener(type, (event) => event.stopPropagation());
+  }
+
   settings.addEventListener('click', () => {
-    showPanel(panel.hidden);
+    unlockAudio();
+    const opening = panel.hidden;
+    showPanel(opening);
+    if (opening) Sfx.move();
+    else Sfx.cancel();
     if (!document.fullscreenEnabled && !panel.hidden) {
       message('В этом окне браузер не разрешает полноэкранный режим.');
     } else message('');
     if (panel.hidden) shell.focus({ preventScroll: true });
   });
-  shell.addEventListener('pointerdown', () => {
-    if (document.activeElement === settings || panel.contains(document.activeElement)) {
-      shell.focus({ preventScroll: true });
+  shell.addEventListener('pointerdown', (event) => {
+    if (!(event.target instanceof Node) || !root.contains(event.target)) {
+      if (!panel.hidden) showPanel(false);
+      if (document.activeElement === settings || panel.contains(document.activeElement)) {
+        shell.focus({ preventScroll: true });
+      }
     }
   });
-  fullscreen.addEventListener('click', () => void toggleFullscreen());
+  fullscreen.addEventListener('click', () => {
+    unlockAudio();
+    Sfx.confirm();
+    void toggleFullscreen();
+  });
+  sound.addEventListener('click', () => {
+    toggleSound();
+    shell.focus({ preventScroll: true });
+  });
   document.addEventListener('fullscreenchange', refresh);
   window.addEventListener('keydown', event => {
-    const shortcut = !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+    const fsShortcut = !event.ctrlKey && !event.metaKey && !event.shiftKey &&
       ((!event.altKey && event.code === 'KeyF') || (event.altKey && event.code === 'Enter'));
-    if (shortcut) {
+    if (fsShortcut) {
       event.preventDefault();
       event.stopImmediatePropagation();
       if (!event.repeat) void toggleFullscreen();
+      return;
+    }
+
+    const muteShortcut = !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && event.code === 'KeyM';
+    if (muteShortcut) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!event.repeat) toggleSound();
       return;
     }
 
@@ -75,6 +117,7 @@ export function setupDisplaySettings(): void {
     if (event.code === 'Escape' && !panel.hidden && !document.fullscreenElement) {
       event.preventDefault();
       event.stopImmediatePropagation();
+      Sfx.cancel();
       showPanel(false);
       shell.focus({ preventScroll: true });
     }

@@ -8,47 +8,229 @@
       html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
       #game-shell, #game { width: 100%; height: 100%; background: #000; }
       canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+
       .game-settings {
+        --ink: #0c1425;
+        --ink2: #17253b;
+        --ink3: #354864;
+        --paper: #e2e8e7;
+        --paper-dark: #afbfc7;
+        --pencil: #657b8c;
+        --fog: #8396ac;
+        --gold: #f2c14e;
+        --mercy: #f6cc79;
+        --moon: rgba(217, 241, 255, 0.85);
+        --frame: #afbfc7;
+
         position: absolute;
-        z-index: 1;
-        top: max(8px, env(safe-area-inset-top));
-        right: max(8px, env(safe-area-inset-right));
-        color: #e2e8e7;
-        font: 14px/1.45 system-ui, sans-serif;
-        text-align: right;
+        z-index: 10;
+        top: max(10px, env(safe-area-inset-top));
+        right: max(10px, env(safe-area-inset-right));
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 8px;
+        color: var(--paper);
+        font-family: 'Cairopixel', 'Courier New', monospace;
+        -webkit-font-smoothing: none;
+        text-rendering: optimizeSpeed;
+        user-select: none;
       }
-      .game-settings button {
-        padding: 6px 10px;
-        border: 1px solid #8396ac;
-        border-radius: 4px;
-        color: inherit;
-        background: #0c1425;
+
+      /* Пиксельная рамка как в BaseScene.drawPanel: срезанные уголки, лунные точки и верхний блик */
+      .pixel-panel {
+        background-color: var(--ink);
+        background-image:
+          linear-gradient(var(--moon), var(--moon)),
+          linear-gradient(var(--moon), var(--moon)),
+          linear-gradient(var(--moon), var(--moon)),
+          linear-gradient(var(--moon), var(--moon)),
+          linear-gradient(180deg, rgba(103, 143, 175, 0.14) 0%, rgba(103, 143, 175, 0.14) 34%, transparent 34%),
+          linear-gradient(0deg, rgba(15, 20, 36, 0.42) 0%, rgba(15, 20, 36, 0.42) 5px, transparent 5px);
+        background-size: 2px 2px, 2px 2px, 2px 2px, 2px 2px, 100% 100%, 100% 100%;
+        background-position: 3px 3px, calc(100% - 3px) 3px, 3px calc(100% - 3px), calc(100% - 3px) calc(100% - 3px), 0 0, 0 0;
+        background-repeat: no-repeat;
+        border: 0;
+        border-radius: 0;
+        box-shadow:
+          0 -2px 0 0 var(--frame),
+          0  2px 0 0 var(--frame),
+          -2px 0 0 0 var(--frame),
+          2px 0 0 0 var(--frame),
+          inset 0 2px 0 0 rgba(103, 143, 175, 0.35),
+          inset 0 -2px 0 0 var(--ink3),
+          0 4px 0 0 rgba(0, 0, 0, 0.72);
+      }
+
+      #settings-toggle {
+        --frame: #8396ac;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 6px 11px;
+        color: var(--paper);
         font: inherit;
+        font-size: 18px;
+        line-height: 1;
+        letter-spacing: 0.03em;
+        text-shadow: 2px 2px 0 #070b15;
         cursor: pointer;
       }
-      .game-settings button:hover, .game-settings button:focus-visible { border-color: #f2c14e; }
-      .game-settings button:disabled { opacity: 0.6; cursor: default; }
-      #settings-panel {
-        margin-top: 6px;
-        padding: 10px;
-        border: 1px solid #8396ac;
-        border-radius: 4px;
-        background: #0c1425;
+      #settings-toggle:hover,
+      #settings-toggle:focus-visible,
+      #settings-toggle[aria-expanded='true'] {
+        --frame: var(--gold);
+        background-color: var(--ink2);
+        color: var(--gold);
+        outline: none;
       }
-      .game-settings p { margin: 6px 0 0; }
-      #fullscreen-status { max-width: 240px; color: #f6cc79; }
+      #settings-toggle:active {
+        transform: translateY(1px);
+      }
+
+      .pixel-icon {
+        width: 14px;
+        height: 14px;
+        flex: none;
+        image-rendering: pixelated;
+        filter: drop-shadow(1px 1px 0 #070b15);
+      }
+
+      #settings-panel {
+        --frame: var(--gold);
+        min-width: 264px;
+        padding: 10px 10px 8px;
+        text-align: left;
+      }
+      #settings-panel[hidden] { display: none; }
+
+      .settings-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: 0 2px 8px;
+        padding-bottom: 6px;
+        border-bottom: 2px solid var(--ink3);
+        color: var(--gold);
+        font-size: 17px;
+        line-height: 1;
+        letter-spacing: 0.06em;
+        text-shadow: 2px 2px 0 #070b15;
+      }
+      .settings-head span {
+        color: var(--pencil);
+        font-size: 14px;
+        letter-spacing: 0;
+      }
+
+      .settings-list {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .settings-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        width: 100%;
+        padding: 7px 8px;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        color: var(--paper-dark);
+        font: inherit;
+        font-size: 17px;
+        line-height: 1.1;
+        text-align: left;
+        text-shadow: 2px 2px 0 #070b15;
+        cursor: pointer;
+      }
+      .settings-item .item-left {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .settings-item .cursor {
+        color: transparent;
+        width: 10px;
+        display: inline-block;
+      }
+      .settings-item .item-key {
+        color: var(--pencil);
+        font-size: 14px;
+        white-space: nowrap;
+      }
+      .settings-item:hover:not(:disabled),
+      .settings-item:focus-visible:not(:disabled) {
+        background: var(--ink2);
+        color: var(--gold);
+        box-shadow: inset 2px 0 0 var(--gold), inset -2px 0 0 var(--ink3);
+        outline: none;
+      }
+      .settings-item:hover:not(:disabled) .cursor,
+      .settings-item:focus-visible:not(:disabled) .cursor {
+        color: var(--gold);
+      }
+      .settings-item:hover:not(:disabled) .item-key,
+      .settings-item:focus-visible:not(:disabled) .item-key {
+        color: var(--paper-dark);
+      }
+      .settings-item:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+
+      .settings-foot {
+        margin: 8px 2px 0;
+        padding-top: 6px;
+        border-top: 2px solid var(--ink3);
+        color: var(--pencil);
+        font-size: 14px;
+        line-height: 1.2;
+        text-align: right;
+      }
+
+      #fullscreen-status {
+        --frame: var(--mercy);
+        max-width: 264px;
+        margin: 0;
+        padding: 7px 10px;
+        color: var(--mercy);
+        font-size: 15px;
+        line-height: 1.3;
+        text-align: left;
+        text-shadow: 2px 2px 0 #070b15;
+      }
+      #fullscreen-status[hidden] { display: none; }
     </style>
   </head>
   <body>
     <div id="game-shell" tabindex="-1">
       <div id="game"></div>
-      <div class="game-settings">
-        <button id="settings-toggle" type="button" aria-expanded="false" aria-controls="settings-panel">⚙ Настройки</button>
-        <div id="settings-panel" hidden>
-          <button id="fullscreen-toggle" type="button" aria-keyshortcuts="F Alt+Enter">Полноэкранный режим</button>
-          <p>F / Alt+Enter</p>
+      <div class="game-settings" id="game-settings">
+        <button id="settings-toggle" class="pixel-panel" type="button" aria-expanded="false" aria-controls="settings-panel">
+          <svg class="pixel-icon" viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true">
+            <path fill="currentColor" d="M4 0h1v2H4zM4 7h1v2H4zM0 4h2v1H0zM7 4h2v1H7zM1 1h2v2H1zM6 1h2v2H6zM1 6h2v2H1zM6 6h2v2H6zM2 2h5v1H2zM2 6h5v1H2zM2 3h1v3H2zM6 3h1v3H6z"/>
+          </svg>
+          <span>Настройки</span>
+        </button>
+        <div id="settings-panel" class="pixel-panel" hidden>
+          <div class="settings-head">НАСТРОЙКИ <span>1.0</span></div>
+          <div class="settings-list">
+            <button id="fullscreen-toggle" class="settings-item" type="button" aria-keyshortcuts="F Alt+Enter">
+              <span class="item-left"><span class="cursor" aria-hidden="true">&gt;</span><span class="item-label">Полный экран</span></span>
+              <span class="item-key">F</span>
+            </button>
+            <button id="sound-toggle" class="settings-item" type="button" aria-keyshortcuts="M">
+              <span class="item-left"><span class="cursor" aria-hidden="true">&gt;</span><span class="item-label">Звук: вкл</span></span>
+              <span class="item-key">M</span>
+            </button>
+          </div>
+          <p class="settings-foot">F / Alt+Enter · M звук · ESC закрыть</p>
         </div>
-        <p id="fullscreen-status" role="status" hidden></p>
+        <p id="fullscreen-status" class="pixel-panel" role="status" hidden></p>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

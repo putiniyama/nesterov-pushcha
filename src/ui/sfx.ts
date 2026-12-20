@@ -38,6 +38,7 @@ export const Sfx = {
   magic: () => { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.18, 'triangle', 0.05), i * 90)); },
   sad: () => { [392, 349, 311, 262].forEach((f, i) => setTimeout(() => tone(f, 0.25, 'triangle', 0.05), i * 160)); },
   toggleMute: () => { muted = !muted; return muted; },
+  isMuted: () => muted,
 
   // --- бой ---
   /** «!» перед боем: резкий двойной сигнал. */

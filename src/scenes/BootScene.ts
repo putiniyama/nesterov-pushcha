@@ -32,6 +32,12 @@ export class BootScene extends Phaser.Scene {
     for (const key of ['battle_views', 'party_portraits', 'keeper_portraits']) {
       this.load.image(key, import.meta.env.BASE_URL + 'art/' + key + '.png');
     }
+    for (let i = 0; i < INTRO_SLIDES; i++) {
+      this.load.image(`intro_hd_${i}`, `${import.meta.env.BASE_URL}art/intro_${i}.jpg`);
+    }
+    for (const id of ['nika', 'tracker', 'musician', 'master']) {
+      this.load.image(`hero_${id}`, `${import.meta.env.BASE_URL}art/hero_${id}.jpg`);
+    }
   }
 
   create(): void {
