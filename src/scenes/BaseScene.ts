@@ -110,8 +110,11 @@ export abstract class BaseScene extends Phaser.Scene {
     kb.addCapture(GAME_CAPTURE);
     const down = (e: KeyboardEvent) => {
       unlockAudio();
-      if (this.leaving) return;
+      if (this.leaving || e.altKey || e.metaKey) return;
       const action=KEYMAP[e.code] ?? 'other';
+      if (e.ctrlKey && action==='other') return;
+      // Удержание кнопки не должно пролистывать диалоги и подтверждать следующий выбор.
+      if (e.repeat && (action==='confirm' || action==='cancel')) return;
       if(this.pencil.active){ if(!e.repeat)this.pencil.down(action); return; }
       handler(action,e);
     };

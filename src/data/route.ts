@@ -12,13 +12,28 @@ export const points = LOCATIONS.map(({x,y,id}) => ({
 }));
 
 export function objective(s: SaveData, id: number) {
-  const count = (prefix: string) => s.flags.filter(f=>f.startsWith(prefix) && /^\d+$/.test(f.slice(prefix.length))).length;
+  const count = (prefix: string, size: number) =>
+    Array.from({length:size}, (_,i) => prefix+i).filter(flag => hasFlag(s,flag)).length;
   switch (id) {
     case 0: return !s.guide.present || hasFlag(s,'opushka_training') ? 'Иди по тропе вправо' : tasks[id];
-    case 1: return hasFlag(s,'tower_nest') ? 'Найди Флюгера' : 'Ветки   '+count('tower_branch')+' / 5';
-    case 2: return count('polyana_horse')===4 ? 'Найди Жеребца' : 'Кони   '+count('polyana_horse')+' / 4';
-    case 3: return hasFlag(s,'ponds_poem') ? 'Найди Письмо' : 'Строки   '+count('ponds_scrap')+' / 4';
-    case 4: return 'Арки   '+restored(s)+' / '+STOPS.length;
+    case 1: {
+      const n=count('tower_branch',5);
+      return hasFlag(s,'tower_nest') ? 'Найди Флюгера' : n===5 ? 'Собери гнездо' : 'Ветки   '+n+' / 5';
+    }
+    case 2: {
+      const n=count('polyana_horse',4);
+      return n===4 ? 'Найди Жеребца' : 'Кони   '+n+' / 4';
+    }
+    case 3: {
+      const n=count('ponds_scrap',4);
+      return hasFlag(s,'ponds_poem') ? 'Найди Письмо' : n===4 ? 'Иди в беседку' : 'Строки   '+n+' / 4';
+    }
+    case 4: {
+      const spans=restored(s);
+      if (spans===STOPS.length) return 'Найди Рельс';
+      if (spans && !hasFlag(s,'bridge_'+STOPS[spans-1].enemy)) return 'Найди Блёклого';
+      return 'Арки   '+spans+' / '+STOPS.length;
+    }
     default: {
       const chapter = chapters[id-5];
       const enemy = encounter(s,id);
@@ -33,7 +48,7 @@ export function chapterStatus(s: SaveData, id: number) {
   const solved = hasFlag(s, 'album_' + id);
   return {
     objective: result ? '' : objective(s,id),
-    status: result === 'erase' ? 'Место стёрто' : result ? 'Цвет вернулся' : tasks[id],
+    status: result ? 'Цвет вернулся' : tasks[id],
     album: solved ? 'Рисунок собран' : result ? 'Рисунок не собран' : 'Собери рисунок',
     action: result ? 'Открыть альбом' : 'Войти в главу',
   };
@@ -57,7 +72,7 @@ export function routeTarget(s: SaveData, key: string) {
   let bestScore = 0;
   for (const next of [current - 1, current + 1]) {
     const to = points[next];
-    if (!to) continue;
+    if (!to || next > s.unlocked) continue;
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const len = Math.hypot(dx, dy);

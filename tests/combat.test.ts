@@ -86,3 +86,19 @@ test('Нельзя перебрать стрелки на одном порыв�
     assert.equal(t.correct,0);
   }
 });
+
+test('Каждого противника можно пощадить без гида, подарков и необязательных находок',()=>{
+  for(const enemy of Object.values(ENEMIES)){
+    const acts=enemy.acts.filter(a=>a.who==='nika'&&!a.need&&!a.check&&!a.callStork&&!a.run);
+    let mercy=0;
+    const used=new Set<string>();
+    for(let turn=0;turn<20 && mercy<100;turn++){
+      const gain=(a:typeof acts[number])=>used.has(a.name)?a.repeatMercy:a.mercy;
+      const act=acts.sort((a,b)=>gain(b)-gain(a))[0];
+      assert.ok(act,enemy.id);
+      mercy+=gain(act);
+      used.add(act.name);
+    }
+    assert.ok(mercy>=100,enemy.id);
+  }
+});

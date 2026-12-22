@@ -17,8 +17,13 @@ export class EndingScene extends BaseScene {
   create(): void {
     const s = Session.save;
     if (!s || !isGameFinished(s)) { this.scene.start('Title'); return; }
-    const kind = finishRun(Session.meta, s);
-    if (Storage.saveMeta(Session.meta)) Storage.clearSave();
+    // При сбое записи «Продолжить» повторит финал без двойного увеличения счётчика.
+    const meta = { ...Session.meta, endingsSeen: [...Session.meta.endingsSeen] };
+    const kind = finishRun(meta, s);
+    if (Storage.saveMeta(meta)) {
+      Session.meta = meta;
+      Storage.clearSave();
+    }
     Session.save = null;
 
     const e = ENDINGS[kind];

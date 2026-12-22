@@ -16,7 +16,7 @@ const echoes = [
   ['На воде блестит зелёная волна, совсем как на бабушкином рисунке.', 'Отражение башни качается. Гнездо на самой макушке.'],
 ];
 const lost = [
-  '', 'Флюгера нет. Ветер дует сразу со всех сторон.', 'У ограды тихо. Некому хрустеть яблоком.',
+  '', 'Флюгер скрипит. Забыла, куда он показывал в то утро.', 'Сокол хрустит яблоком. На какой звук он бежал к ограде?',
   'Вместо последней строки остался сгиб бумаги.', 'Стук колёс обрывается посреди моста.',
   'Под стеклом белый прямоугольник. Я уже не помню, кто был на снимке.',
   'Следы обрываются у камня. Дальше только мокрый мох.', 'Я бросила камень в озеро. Кругов не осталось.',
@@ -31,7 +31,6 @@ export class RevisitScene extends BaseScene {
     if (!s || !s.completed[s.current] || !echoes[s.current]) { this.scene.start('Map'); return; }
     const i = s.current, faded = s.completed[i]==='erase';
     const art = this.add.image(160,90,...chapterArt(i)).setDisplaySize(348,194);
-    if (faded) art.setTint(0x776882);
     this.tweens.add({targets:art,x:149,yoyo:true,duration:10500,repeat:-1,ease:'Sine.easeInOut'});
     for (let j=0;j<(faded?3:2);j++) {
       const band = this.add.image(160,35+j*33,'fog_light').setScale(1.4).setAlpha(faded?.14:.055);
@@ -41,7 +40,12 @@ export class RevisitScene extends BaseScene {
     this.events.once('shutdown',()=>Music.stop());
     this.add.image(160,90,'scrim').setDisplaySize(320,180);
     this.text(12,111,LOCATIONS[i].name,{size:9,color:faded?'#ffafa5':P.gold,shadow:P.ink});
-    const lines = faded ? [lost[i],'На пальцах серая крошка. Я закрыла альбом.'] : echoes[i];
+    const lines = faded ? [lost[i],'На пальцах серая крошка. Я закрыла альбом.']
+      : i===0 && s.flags.includes('opushka_erased')
+        ? ['В соломе под старой шляпой белеет записка. На ней нарисована скамейка.',echoes[0][1]]
+      : i===1 && !s.guide.gone && !s.guide.present
+        ? ['Из гнезда торчит красный карандаш. Как он туда попал?', 'Над самой башней кружит аист.']
+      : echoes[i];
     const line = this.text(12,127,lines[0],{size:8,wrap:295,lineSpacing:1});
     const hint = this.text(308,166,'Пробел   Дальше    ·    Esc   Карта',{size:6.5,color:P.paper,origin:[1,0]});
     let last = false;

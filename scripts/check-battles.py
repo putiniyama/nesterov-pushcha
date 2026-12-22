@@ -22,12 +22,22 @@ with sync_playwright() as p:
     t.wait_for_function("()=>window.game?.scene.isActive('Intro')")
     t.evaluate("""async()=>{
       const src=performance.getEntriesByType('resource').find(r=>r.name.includes('/state/storage.ts')).name;
-      const {Session}=await import(src);
+      const {Session,Storage}=await import(src);
       const {newGame,newMeta}=await import('/src/state/GameState.ts');
       window.active=()=>game.scene.getScenes(true)[0];
+      window.snapshot=()=>JSON.stringify(Session.save);
+      window.persisted=()=>Storage.loadSave();
       window.prepare=(cfg)=>{
         const s=Session.save=newGame('nika',newMeta());
         s.current=s.unlocked=cfg.returnData.id;
+        for(let i=0;i<s.current;i++)s.completed[i]=i?'spare':'calm';
+        if(s.current===4){
+          for(const [i,key] of ['nut','horn','rail'].entries()){
+            s.flags.push('bridge_span'+i);
+            if(key===cfg.enemy)break;
+            s.flags.push('bridge_'+key);
+          }
+        }
         s.memory=s.current*2;
         s.guide.present=s.current<3;
         s.guide.gone=s.current>=3?'farewell':null;
@@ -43,6 +53,11 @@ with sync_playwright() as p:
             s.flags.push('met_'+key);
           }
         }
+        if(cfg.bag)s.items=cfg.bag;
+        if(cfg.bad){
+          s.heroId='master';s.completed[1]='erase';s.erasedKeepers=s.emptiness=1;
+        }
+        if(cfg.album)s.flags.push('album_'+s.current);
         active().scene.start('Battle',cfg);
       };
       const playTrial=(b,a,pressed)=>{
@@ -182,6 +197,88 @@ with sync_playwright() as p:
         }finally{game.loop.wake();}
       };
     }""")
+    def wait_for_intro(enemy):
+        t.wait_for_function("id=>active()?.enemy?.id===id && ['dialog','text'].includes(active().mode)",arg=enemy)
+        if t.evaluate("active().mode==='dialog'"):
+            assert t.evaluate("active().dialog.portrait.texture.key")=='keeper_'+enemy
+            t.evaluate("()=>{const b=active();while(b.dialog.active)b.onDown('confirm',{repeat:false})}")
+            t.wait_for_function("()=>active().mode==='text'")
+
+    if not os.environ.get("BATTLE_FULL"):
+        # Перезапуск после поражения должен вернуть вещи, противника и здоровье.
+        cfg=dict(enemy='vane',returnTo='Tower',returnData=dict(id=1,enemy='vane'))
+        t.evaluate('cfg=>prepare(cfg)',cfg)
+        wait_for_intro('vane')
+        before=t.evaluate('snapshot()')
+        t.evaluate("""async()=>{
+          const b=active(), press=k=>b.onDown(k,{repeat:false});
+          game.loop.sleep();
+          try{
+            b.items.splice(0,2);
+            b.members.forEach(m=>m.hp=1);
+            for(let n=0;n<600 && !b.leaving;n++){
+              if(b.mode==='cmd'){b.cmdSel=4;press('confirm')}
+              if(b.mode==='text')press('confirm');
+              if(b.mode==='dodge' && b.alive().length)b.hitSpark();
+              b.sys.step(b.time.now+25,25);
+              await Promise.resolve();
+            }
+            if(!b.leaving||b.alive().length)throw Error('loss');
+          }finally{game.loop.wake()}
+        }""")
+        t.wait_for_function("()=>active().mode==='dialog'&&!active().leaving")
+        wait_for_intro('vane')
+        assert t.evaluate('snapshot()')==before
+        assert t.evaluate("active().members.every(m=>m.hp===m.maxHp)&&active().turn===0&&active().enemyHp===active().enemy.hp")
+        print('Retry OK',flush=True)
+
+        # Билет блокируется в финале. Щит альбома и помощь аиста срабатывают по очереди.
+        bag=['stamp','horseshoe','feather','berries','ticket']
+        for enemy,chapter in [('surveyor',8),('moth',5)]:
+            final=chapter==8
+            cfg=dict(enemy=enemy,returnTo='Journey',returnData=dict(id=chapter,enemy=enemy),
+                     bag=bag,album=True,bad=final)
+            t.evaluate('cfg=>prepare(cfg)',cfg)
+            wait_for_intro(enemy)
+            t.evaluate("""async final=>{
+              const b=active(),m=b.members[0];
+              const expect=(ok,msg)=>{if(!ok)throw Error(msg)};
+              const press=k=>b.onDown(k,{repeat:false});
+              const tick=async()=>{b.sys.step(b.time.now+25,25);await Promise.resolve()};
+              game.loop.sleep();
+              try{
+                if(final)expect(persisted().flags.includes('locked_eraser'),'route lock');
+                m.hp=1;
+                b.hitSpark();
+                expect(m.hp===1&&!b.protectedByAlbum&&!b.rescued,'shield');
+                b.invuln=0;b.hitSpark();
+                expect(m.hp===1&&b.rescued,'guide');
+                const defend=m.def,mercy=b.mercy;
+                expect(mercy===(final?10:0),'gift');
+                for(const id of ['stamp','horseshoe','feather']){
+                  b.items.splice(b.items.indexOf(id),1);
+                  let done=false;
+                  b.doAction(m,{cmd:'item',item:id,itemTarget:0}).then(()=>done=true);
+                  for(let n=0;n<120&&!done;n++){
+                    if(b.mode==='text')press('confirm');
+                    await tick();
+                  }
+                  expect(done,id);
+                }
+                expect(m.hp===m.maxHp&&m.def===defend+2&&b.mercy===mercy+20,'stats');
+                b.mode='cmd';b.memberIdx=0;b.cmdSel=2;
+                await b.pickCommand();
+                b.listSel=b.items.indexOf('ticket');press('confirm');
+                expect(final?b.items.includes('ticket')&&!b.leaving:b.leaving,'ticket');
+              }finally{game.loop.wake()}
+            }""",final)
+            if not final:
+                t.wait_for_function("()=>game.scene.isActive('Map')")
+                state=t.evaluate('persisted()')
+                assert sorted(state['items'])==sorted(['berries','stamp','horseshoe'])
+                assert 'met_moth' not in state['flags'] and state['completed'][5] is None
+        print('Shield, guide, gifts, ticket and lock OK',flush=True)
+
     for chapter,group in enumerate(chapters):
         for enemy in group:
             cfg=dict(enemy=enemy,returnTo=places[chapter],training=chapter==0,returnData=dict(id=chapter,enemy=enemy))
@@ -189,7 +286,7 @@ with sync_playwright() as p:
                 for path in ['spare','erase']:
                     for attempt in range(3):
                         t.evaluate('cfg=>prepare(cfg)',cfg)
-                        t.wait_for_function("id=>active()?.enemy?.id===id && active().mode==='text'",arg=enemy)
+                        wait_for_intro(enemy)
                         result=t.evaluate("path=>playBattle(path)",path)
                         print(enemy,path,result,flush=True)
                         if any(result['hp']):break
@@ -198,10 +295,21 @@ with sync_playwright() as p:
                     assert result['rounds']>=result['minimum']
                     t.wait_for_function("key=>game.scene.isActive(key)",arg=places[chapter])
                     assert t.evaluate("active().sys.settings.data.result")==path
+                    saved=t.evaluate('persisted()')
+                    assert saved==t.evaluate("JSON.parse(snapshot())"),(enemy,path,saved)
+                    boss=chapter>0 and enemy==group[-1]
+                    assert saved['completed'][chapter]==(path if boss else None)
+                    assert saved['unlocked']==min(8,chapter+int(boss))
+                    assert saved['memory']==chapter*2+int(chapter>0 and path=='spare')
+                    assert saved['emptiness']==int(chapter>0 and path=='erase')
+                    assert saved['power'] in ([1,2] if chapter and path=='erase' else [0])
+                    if not chapter:
+                        assert 'opushka_training' in saved['flags']
+                        assert len(saved['items'])==8
                     assert not errors,errors
                 continue
             t.evaluate('cfg=>prepare(cfg)',cfg)
-            t.wait_for_function("id=>active()?.enemy?.id===id && active().mode==='text'",arg=enemy)
+            wait_for_intro(enemy)
             attacks=t.evaluate("active().enemy.attacks")
             if enemy=='stallion': attacks.append('gallop')
             results=[]

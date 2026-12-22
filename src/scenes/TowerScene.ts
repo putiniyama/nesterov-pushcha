@@ -9,7 +9,7 @@ import { GUIDE_NAME, GUIDE_LINES } from '../data/story';
 import { DialogBox, Speaker } from '../ui/DialogBox';
 import { Sfx, Music } from '../ui/sfx';
 import { Session, Storage } from '../state/storage';
-import { SaveData, completeLocation, completeEncounter, hasFlag, setFlag, nextGuideEvent, applyGuideEvent } from '../state/GameState';
+import { canEnter, SaveData, completeLocation, completeEncounter, hasFlag, setFlag, nextGuideEvent, applyGuideEvent } from '../state/GameState';
 import type { Dir } from '../art/characters';
 import type { BattleData, BattleResult } from './BattleScene';
 
@@ -32,7 +32,7 @@ interface Return { result: BattleResult; enemy: string; x: number; y: number }
 /**
  * Локация 2 «Водонапорная башня».
  * Двор → наружная лестница (стёртые ступени надо дорисовать, на площадках — Блёклые) →
- * галерея: собрать гнездо из пяти веток, успокоить или развеять Ржавого флюгера (Хранителя).
+ * галерея: собрать гнездо из пяти веток, помочь Флюгеру остановить Вихреклюва.
  */
 export class TowerScene extends BaseScene {
   private s!: SaveData;
@@ -68,6 +68,7 @@ export class TowerScene extends BaseScene {
     this.setup(P.fog);
     this.ambience('wind');
     if (!Session.save) { this.scene.start('Title'); return; }
+    if (!canEnter(Session.save, 1)) { this.scene.start('Map'); return; }
     const s = (this.s = Session.save);
     this.busy = false;
     this.held.clear();
@@ -93,12 +94,11 @@ export class TowerScene extends BaseScene {
     // гнездо и флюгер
     this.nest = this.add.image(TW.nest.x, TW.nest.y, this.nestKey()).setOrigin(0.5, 1).setDepth(TW.nest.y);
     this.solids.push([TW.nest.x - 14, TW.nest.y - 5, 28, 5]);
-    this.vane = this.add.sprite(TW.vane.x, TW.vane.y, 'boss_vane', 'idle').setDisplaySize(38,38).setOrigin(0.5, 1).setDepth(TW.vane.y);
+    this.vane = this.add.sprite(TW.vane.x, TW.vane.y, 'keeper_vane', 'idle').setDisplaySize(38,38).setOrigin(0.5, 1).setDepth(TW.vane.y);
     this.solids.push([TW.vane.x - 8, TW.vane.y - 5, 16, 5]);
     const vs = this.vaneState();
-    if (vs === 'spare') this.vane.setFrame('happy').setFlipX(true); // петушок смотрит на восток
-    else if (vs === 'erase') this.vane.stop().setFrame('hurt').setTint(hex(P.fog)).setAlpha(0.55);
-    else { this.vane.play('boss_vane-rest'); this.spinVane(900); }
+    if (vs) this.vane.setFrame('happy').setFlipX(true); // петушок смотрит на восток
+    else { this.vane.play('keeper_vane-rest'); this.spinVane(900); }
 
     // Блёклые на площадках
     for (const id of FOES) {
@@ -145,10 +145,10 @@ export class TowerScene extends BaseScene {
 
     if (this.ret) {
       this.busy = true;
-      this.time.delayedCall(450, () => this.afterBattle(this.ret!));
+      this.afterBattle(this.ret);
     } else if (!hasFlag(s, 'tower_hello')) {
+      this.busy = true;
       this.time.delayedCall(600, () => {
-        this.busy = true;
         this.say(this.pick(TOWER.hello), () => { setFlag(s, 'tower_hello'); this.save(); this.busy = false; });
       });
     }
@@ -167,7 +167,7 @@ export class TowerScene extends BaseScene {
   private branches(): number { return BRANCHES.filter((_, i) => this.flag(`tower_branch${i}`)).length; }
   private nestKey(): string {
     if (!this.flag('tower_nest')) return 'tw_nest_broken';
-    return this.vaneState() === 'spare' ? 'tw_nest' : 'tw_nest_sketch';
+    return this.vaneState() ? 'tw_nest' : 'tw_nest_sketch';
   }
   private guide(): boolean { return !!this.stork && this.s.guide.present; }
   /** Реплика Тимофея, если он рядом, иначе — текст без гида. */
@@ -481,7 +481,7 @@ export class TowerScene extends BaseScene {
 
   private nestInteract(): void {
     if (this.flag('tower_nest')) {
-      this.look(TOWER.look[this.vaneState() === 'spare' ? 'nestDone' : 'nestSketch']);
+      this.look(TOWER.look[this.vaneState() ? 'nestDone' : 'nestSketch']);
       return;
     }
     const have = this.branches();
@@ -489,7 +489,7 @@ export class TowerScene extends BaseScene {
     this.buildNest();
   }
 
-  /** Гнездо из пяти веток → флюгер просыпается → бой с Хранителем. */
+  /** Гнездо из пяти веток → флюгер просыпается → бой с тенью. */
   private buildNest(): void {
     this.busy = true;
     this.standStill();
@@ -647,10 +647,10 @@ export class TowerScene extends BaseScene {
       };
       turn();
     } else {
-      this.vane.stop().setFrame('hurt');
+      this.vane.stop().setFrame('happy').setFlipX(true);
+      this.nest.setTexture('tw_nest');
+      this.sparkles(TW.nest.x, TW.nest.y - 8, 14, P.gold);
       Sfx.scatter();
-      this.tweens.add({ targets: this.vane, alpha: 0.55, duration: 900 });
-      this.vane.setTint(hex(P.fog));
       for (let i = 0; i < 18; i++) this.rustFlake(TW.vane.x, TW.vane.y - 50);
       this.time.delayedCall(900, () => this.say([[NARR, TOWER.vaneErased]], () => this.checkGuideLeave(true, () => this.finish(TOWER.outroErased))));
     }

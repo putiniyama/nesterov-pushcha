@@ -26,20 +26,25 @@ test('Все места, противники и тайники достижим
   for(let id=5;id<=8;id++){
     const trail=trails[id],from:Point=[12,148];
     assert.equal(trail.pages.length,chapters[id-5].count);
-    for(const goal of [...trail.pages,trail.secret,trail.encounter]){
-      assert.ok(canWalk(id,...goal));
-      for(const [a,b] of [[from,goal],[goal,from]]){
-        const path=routeTo(id,a,b);
-        assert.deepEqual(path.at(-1),b);
-        assert.ok(path.every(p=>canWalk(id,...p)));
+    const points=[from,...trail.pages,trail.secret,trail.encounter];
+    for(const a of points)for(const b of points){
+      const path=routeTo(id,a,b);
+      assert.deepEqual(path.at(-1),b);
+      let [x,y]=a;
+      for(const [u,v] of path){
+        for(let i=1;i<=12;i++)assert.ok(canWalk(id,x+(u-x)*i/12,y+(v-y)*i/12));
+        x=u;y=v;
       }
     }
+    const [x,y]=trail.obstacles[0];
+    assert.deepEqual(routeTo(id,from,[x,y]),[]);
   }
 });
 
 test('Страницы в обратном порядке, повторное сохранение и встречи без пропусков',()=>{
   for(let id=5;id<8;id++){
     let s=newGame('nika',newMeta());
+    s.unlocked=id;
     const chapter=chapters[id-5];
     const foes=[];
     for(let i=chapter.count-1;i>=0;i--){

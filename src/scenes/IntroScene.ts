@@ -57,9 +57,14 @@ export class IntroScene extends BaseScene {
     this.skipBar = this.add.graphics();
 
     this.tapToAdvance();
+    const releaseSkip = () => { this.escAt = 0; this.skipBar.clear(); };
+    this.game.events.on(Phaser.Core.Events.BLUR, releaseSkip);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.game.events.off(Phaser.Core.Events.BLUR, releaseSkip);
+    });
     this.onKey(
       (a, e) => this.handle(a, e),
-      (a) => { if (a === 'cancel') { this.escAt = 0; this.skipBar.clear(); } },
+      (a) => { if (a === 'cancel') releaseSkip(); },
     );
     this.showSlide();
   }

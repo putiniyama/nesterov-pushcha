@@ -89,3 +89,35 @@ test('прохождения открывают роли, восстановле
   completeLocation(s,2,'erase');
   assert.equal(repairKeeper(s),false);
 });
+
+test('Финал для всех 256 сочетаний теней и 15 вариантов числа развеянных Блёклых',()=>{
+  const counts={good:0,bad:0,blank:0};
+  for(let mask=0;mask<256;mask++)for(let erased=0;erased<=14;erased++){
+    const s=newGame('nika',newMeta());
+    completeLocation(s,0,'calm');
+    for(let i=0;i<14;i++)completeEncounter(s,i<erased?'erase':'spare');
+    for(let i=1;i<=8;i++){
+      if(i===8 && isBadRoute(s))setFlag(s,'locked_eraser');
+      completeLocation(s,i,mask & (1<<(i-1))?'erase':'spare');
+    }
+    for(const chapter of [7,8])for(let i=0;i<chapter;i++)setFlag(s,'page_'+chapter+'_'+i);
+    const ending=endingFor(s);
+    assert.equal(ending,mask!==0 || erased>=7?'bad':erased?'good':'blank');
+    assert.equal(s.memory+s.emptiness,22);
+    assert.equal(s.completed.filter(Boolean).length,9);
+    counts[ending]++;
+  }
+  assert.deepEqual(counts,{good:6,bad:3833,blank:1});
+});
+
+test('При пропуске встреч итог учитывает выбор перед последним боем',()=>{
+  const s=newGame('nika',newMeta());
+  completeLocation(s,0,'calm');
+  for(let i=1;i<=7;i++)completeLocation(s,i,'spare');
+  for(let i=0;i<12;i++)completeEncounter(s,i<6?'erase':'spare');
+  assert.equal(isBadRoute(s),true);
+  setFlag(s,'locked_eraser');
+  completeLocation(s,8,'spare');
+  assert.equal(isBadRoute(s),false);
+  assert.equal(endingFor(s),'bad');
+});

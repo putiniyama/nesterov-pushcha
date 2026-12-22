@@ -1,7 +1,7 @@
 import { LOCATIONS, LAST_LOCATION } from '../data/locations';
 
 /**
- * Как пройдена локация: Хранителя пощадили или развеяли.
+ * Как пройдена локация: тень пощадили или развеяли.
  * 'calm' — спокойная локация без Хранителя (Опушка): на ветку сюжета не влияет.
  */
 export type Choice = 'spare' | 'erase' | 'calm';
@@ -27,7 +27,7 @@ export interface SaveData {
   completed: (Choice | null)[];
   memory: number; // «Память» — успокоенные Блёклые
   emptiness: number; // «Пустота» — развеянные Блёклые
-  erasedKeepers: number;
+  erasedKeepers: number; // Развеянные тени. Имя поля сохранено для прежних слотов.
   guide: GuideState;
   /** Вещи в рюкзаке (id из data/items.ts). */
   items: string[];
@@ -111,7 +111,7 @@ export function completedCount(s: SaveData): number {
 }
 
 /**
- * Плохой путь (Путь Ластика): развеян хотя бы один Хранитель
+ * Плохой путь (Путь Ластика): развеяна хотя бы одна тень
  * или больше 30% встреченных Блёклых.
  */
 export function isBadRoute(s: SaveData): boolean {
@@ -119,8 +119,12 @@ export function isBadRoute(s: SaveData): boolean {
   return s.erasedKeepers > 0 || (met >= 3 && s.emptiness / met > 0.3);
 }
 
+export function canEnter(s: SaveData, id: number): boolean {
+  return Number.isInteger(id) && id >= 0 && id <= LAST_LOCATION && id === s.unlocked && s.completed[id] === null;
+}
+
 export function completeLocation(s: SaveData, id: number, choice: Choice): void {
-  if (s.completed[id]) return;
+  if (!canEnter(s, id) || (id === 0) !== (choice === 'calm')) return;
   s.completed[id] = choice;
   if (choice === 'spare') s.memory += 1;
   else if (choice === 'erase') { s.emptiness += 1; s.erasedKeepers += 1; }
@@ -141,7 +145,7 @@ export function growPower(s: SaveData, rnd: () => number = Math.random): number 
 }
 
 export function isGameFinished(s: SaveData): boolean {
-  return s.completed[LAST_LOCATION] !== null;
+  return LOCATIONS.every(({id}) => !!s.completed[id]);
 }
 
 /** Какую сцену с гидом показать сейчас (или null). Порядок важен: плохой путь — сразу. */
@@ -170,7 +174,7 @@ export function endingFor(s: SaveData) {
   const album = s.completed.every((c,i) => i === 0 ? c === 'calm' : c === 'spare')
     && Array.from({length:8},(_,i)=>hasFlag(s,'page_8_'+i)).every(Boolean)
     && Array.from({length:7},(_,i)=>hasFlag(s,'page_7_'+i)).every(Boolean);
-  // В первых восьми местах 14 Блёклых и 7 Хранителей, затем Землемер.
+  // В первых восьми местах 14 Блёклых и 7 теней, затем Белый Ластик.
   return album && !hasFlag(s,'repaired') && s.emptiness === 0 && s.memory >= 22 ? 'blank' : 'good';
 }
 
@@ -188,9 +192,14 @@ export function roleOpen(id:string, meta:MetaData) {
   return id==='nika';
 }
 
+export function canRepairKeeper(s:SaveData) {
+  return s.heroId==='master' && s.completed.includes('erase') && !isGameFinished(s)
+    && !hasFlag(s,'repaired') && !hasFlag(s,'locked_eraser');
+}
+
 export function repairKeeper(s:SaveData) {
+  if(!canRepairKeeper(s)) return false;
   const i=s.completed.lastIndexOf('erase');
-  if(i<0 || s.heroId!=='master' || hasFlag(s,'repaired')) return false;
   setFlag(s,'repaired');
   s.completed[i]='spare';
   s.erasedKeepers--;

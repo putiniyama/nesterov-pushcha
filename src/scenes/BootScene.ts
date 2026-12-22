@@ -5,7 +5,8 @@ import { dial, scrim } from '../art/storybook';
 import { completeLocation, completeEncounter, newGame, newMeta } from '../state/GameState';
 import { ENEMIES } from '../data/battles';
 import { beast } from '../art/beasts';
-import { enemyGrid } from '../art/enemyFrames';
+import { isShadow } from '../data/shadows';
+import { enemyGrid, residentGrid } from '../art/enemyFrames';
 import { edge, enemyFrames, heroFrames, type Frame } from '../art/spriteInk';
 import { nikaBattle, storkBattle } from '../art/partyFrames';
 import { keepers } from '../data/journey';
@@ -265,14 +266,14 @@ export class BootScene extends Phaser.Scene {
       if(['draft','pigeon','gadfly','saddle','typo','hush'].includes(key.slice(5))){
         cells.push({name:'alert',grid:paint('ready').outline(P.red)});
       }
-      if(key==='boss_stallion'){
+      if(key==='keeper_stallion'){
         for(const mood of ['idle','happy'] as const){
           const steps=[0,1,2,3].map(phase=>({name:mood+phase,grid:beast('stallion',mood,phase)}));
           cells.push(...steps);
         }
       }
       this.sheet(key,cells,edge,edge);
-      if(key==='boss_stallion'){
+      if(key==='keeper_stallion'){
         for(const mood of ['idle','happy']){
           this.anims.create({key:key+'-trot-'+mood,frameRate:10,repeat:-1,
             frames:[0,1,2,3].map(phase=>({key,frame:mood+phase}))});
@@ -288,7 +289,10 @@ export class BootScene extends Phaser.Scene {
     };
     for (const {id} of HEROES) register(id+'b',heroFrames,pose=>nikaBattle(pose,id));
     register('storkb',heroFrames,storkBattle);
-    for(const id of Object.keys(ENEMIES))register('boss_'+id,enemyFrames,f=>enemyGrid(id,f));
+    for (const id of Object.keys(ENEMIES)) {
+      register('boss_'+id,enemyFrames,f=>enemyGrid(id,f));
+      if (isShadow(id)) register('keeper_'+id,enemyFrames,f=>residentGrid(id,f));
+    }
   }
 
 }

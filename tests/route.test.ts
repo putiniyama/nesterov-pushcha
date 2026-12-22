@@ -9,6 +9,7 @@ import { CALL_STORK, type ActInfo } from '../src/data/battles';
 test('Стрелки на карте ведут по визуальному направлению тропы на всех точках маршрута',()=>{
   const s = newGame('nika',newMeta());
   const keys = ['left','right','up','down'] as const;
+  s.unlocked = 8;
   points.forEach(({x,y,label},i)=>{
     s.current = i;
     assert.ok(label && x>108 && x<310 && y>30 && y<145);
@@ -32,9 +33,10 @@ test('Стрелки на карте ведут по визуальному на
 test('Подсказка карты учитывает завершение, альбом и восстановление места',()=>{
   const s = newGame('master',newMeta());
   assert.equal(chapterStatus(s,1).action,'Войти в главу');
+  completeLocation(s,0,'calm');
   completeLocation(s,1,'erase');
   assert.equal(chapterStatus(s,1).action,'Открыть альбом');
-  assert.equal(chapterStatus(s,1).status,'Место стёрто');
+  assert.equal(chapterStatus(s,1).status,'Цвет вернулся');
   setFlag(s,'album_1');
   assert.equal(chapterStatus(s,1).album,'Рисунок собран');
   assert.ok(repairKeeper(s));
@@ -86,9 +88,31 @@ test('Сбой записи возвращает ошибку и оставля�
 
 test('Скетчбук считает находки без служебных флагов и подсказывает следующую встречу',()=>{
   const s = newGame('nika',newMeta());
+  s.unlocked = 7;
   s.flags.push('tower_branch_first','tower_branch1','tower_branch2','page_7_2','page_7_0');
   assert.equal(chapterStatus(s,1).objective,'Ветки   2 / 5');
   assert.equal(chapterStatus(s,7).objective,'Найди Блёклого');
   s.flags.push('met_wave');
   assert.equal(chapterStatus(s,7).objective,'Отражения   2 / 7');
+});
+
+test('Стрелка вверх из Прудов ведёт к открытой Поляне, вверх от озера не открывает закрытую высоту',()=>{
+  const s=newGame('nika',newMeta());
+  s.current=s.unlocked=3;
+  assert.equal(routeTarget(s,'up'),2);
+  s.current=s.unlocked=7;
+  assert.equal(routeTarget(s,'up'),7);
+  assert.equal(routeTarget(s,'down'),6);
+});
+
+test('После сбора последней находки подсказка ведёт к следующему действию',()=>{
+  const s=newGame('nika',newMeta());
+  for(let i=0;i<5;i++)setFlag(s,'tower_branch'+i);
+  for(let i=0;i<4;i++)setFlag(s,'ponds_scrap'+i);
+  assert.equal(chapterStatus(s,1).objective,'Собери гнездо');
+  assert.equal(chapterStatus(s,3).objective,'Иди в беседку');
+  setFlag(s,'bridge_span0');
+  assert.equal(chapterStatus(s,4).objective,'Найди Блёклого');
+  setFlag(s,'bridge_nut');
+  assert.equal(chapterStatus(s,4).objective,'Арки   1 / 3');
 });

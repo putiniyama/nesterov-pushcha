@@ -1,7 +1,17 @@
-import { P, rgb } from './palette';
+import type { SaveData } from '../state/GameState';
+import { P as base, rgb } from './palette';
 import { moonWash, windowGlow } from './nightLight';
 import { makeCanvas, px, fill, line, disc, hash, fillPoly, pointInPoly } from './pixels';
 import { LOCATIONS } from '../data/locations';
+
+// На маленькой карте зелень и охра должны явно отличаться от серого тумана.
+const P = {
+  ...base,
+  grass: '#429366', grass2: '#61ac6b', grass3: '#30775a',
+  field: '#eeb85c', field2: '#d99343', hill: '#8aba68', hill2: '#e7c36d',
+  forest: '#155e55', forest2: '#339064', forest3: '#153d49',
+  water: '#227bb5', water2: '#83dfed', roof: '#ea543b', roof2: '#ba3827',
+};
 
 export const MAP_W = 320;
 export const MAP_H = 180;
@@ -183,7 +193,10 @@ export function drawMapColor(): HTMLCanvasElement {
     });
   }
 
+  ctx.save();
+  ctx.globalAlpha = .5;
   moonWash(ctx);
+  ctx.restore();
   windowGlow(ctx, 205, 42, 9);
   for (const x of [201, 204, 207]) px(ctx, x, 42, P.gold);
   // тропа между точками
@@ -192,34 +205,22 @@ export function drawMapColor(): HTMLCanvasElement {
   return c;
 }
 
-export interface Reveal { x: number; y: number; r: number; kind: 'good' | 'bad' }
-
-/**
- * Накладывает туман: всё серое, кроме кругов вокруг спасённых мест.
- * Места, пройденные через «Развеять», остаются серыми и с дырами-штриховкой.
- */
-export function composeMap(dst: CanvasRenderingContext2D, color: HTMLCanvasElement, reveals: Reveal[]): void {
+/** Любой исход главы возвращает краски. Когда пройдены все главы, туман уходит целиком. */
+export function composeMap(dst: CanvasRenderingContext2D, color: HTMLCanvasElement, completed: SaveData['completed']): void {
   dst.clearRect(0, 0, MAP_W, MAP_H);
   dst.drawImage(color, 0, 0);
+  const places = LOCATIONS.filter(loc => completed[loc.id]);
+  if (places.length === LOCATIONS.length) return;
   const img = dst.getImageData(0, 0, MAP_W, MAP_H);
   const d = img.data;
-  const [pr, pg, pb] = rgb(P.paper);
   const [fr, fg, fb] = rgb(P.fog);
   for (let y = 0; y < MAP_H; y++)
     for (let x = 0; x < MAP_W; x++) {
-      let reveal = 0, hole = false;
-      for (const r of reveals) {
-        const dist = Math.hypot(x - r.x, y - r.y);
-        if (r.kind === 'good') {
-          // мягкий край с дизерингом
-          const t = (r.r - dist) / 6;
-          if (t >= 1 || (t > 0 && hash(x, y, 9) < t)) reveal = 1;
-        } else if (dist < r.r * 0.75 && (x + y) % 3 === 0 && hash(x, y, 10) > 0.35) hole = true;
-      }
-      if (reveal) continue;
+      // Мягкий край с дизерингом в последних шести пикселях.
+      const radius = 36 - 6 * hash(x, y, 9);
+      if (places.some(p => (x-p.x)**2 + (y-p.y)**2 < radius**2)) continue;
       if (!pointInPoly(x + 0.5, y + 0.5, DISTRICT)) continue; // за границей района туман не рисуем
       const i = (y * MAP_W + x) * 4;
-      if (hole) { d[i] = pr; d[i + 1] = pg; d[i + 2] = pb; continue; }
       const l = (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / 255;
       // в туман: серо-лиловая гамма, чуть светлее
       const k = 0.18 + l * 0.85;

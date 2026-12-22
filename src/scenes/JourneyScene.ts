@@ -8,7 +8,7 @@ import { BaseScene } from './BaseScene';
 import { P } from '../art/palette';
 import { chapters, encounter, keepers, lateEnemies, memories, progress, puzzle, resolve } from '../data/journey';
 import { Session, Storage } from '../state/storage';
-import { isBadRoute, hasFlag, setFlag, type SaveData } from '../state/GameState';
+import { canEnter, canRepairKeeper, isBadRoute, hasFlag, setFlag, type SaveData } from '../state/GameState';
 import { DialogBox } from '../ui/DialogBox';
 import { ChoiceBox } from '../ui/ChoiceBox';
 import { Music, Sfx } from '../ui/sfx';
@@ -33,6 +33,7 @@ export class JourneyScene extends BaseScene {
   private spots:Spot[]=[];
   private path:Point[]=[];
   private destination?:Spot;
+  private warned=false;
   private selected=0;
   private held = new Set<string>();
   private fishing?: Phaser.GameObjects.Container;
@@ -50,8 +51,9 @@ export class JourneyScene extends BaseScene {
     this.ambience(['museum','woods','lake','wind'][this.id-5]);
     if (!Session.save) { this.scene.start('Title'); return; }
     this.s = Session.save;
-    if (!this.chapter || this.s.completed[this.id] || this.s.unlocked < this.id) { this.scene.start('Map'); return; }
+    if (!this.chapter || !canEnter(this.s, this.id)) { this.scene.start('Map'); return; }
     this.held.clear();
+    this.warned = false;
     this.fishing = undefined;
     this.float = undefined;
     const {enemy,result} = this.arrival;
@@ -108,7 +110,7 @@ export class JourneyScene extends BaseScene {
       const outcome=result==='erase'?ch.erase:hasFlag(this.s,'locked_eraser')
         ? 'Землемер кладёт карандаш. Вдвоём они пытаются вернуть стёртые линии, но бумага рвётся.'
         : ch.spare;
-      this.say([outcome],()=>this.go(this.id===8?'Ending':'Map'));
+      this.say([outcome],()=>this.go('Map'));
     } else if(!hasFlag(this.s,'intro_'+this.id)){
       this.say([...ch.intro,'Иди стрелками или щёлкни по метке. Можно спуститься ниже. Голубой огонёк указывает на тайник.'],()=>{setFlag(this.s,'intro_'+this.id);Storage.save(this.s);});
     }
@@ -190,8 +192,16 @@ export class JourneyScene extends BaseScene {
     const enemy=encounter(this.s,this.id);
     this.tweens.killTweensOf(this.fog);
     this.tweens.add({targets:this.fog,alpha:this.haze,duration:950});
-    this.counter.setText(enemy ? lateEnemies[enemy].name : ch.goal+'   '+i+' / '+ch.count);
-    if(this.s.completed[this.id])return;
+    const label = enemy && keepers.includes(enemy) ? LOCATIONS[this.id].keeper : enemy && lateEnemies[enemy].name;
+    this.counter.setText(this.s.completed[this.id] ? 'Цвет вернулся' : label || ch.goal+'   '+i+' / '+ch.count);
+    if(this.s.completed[this.id]){
+      // После обеих побед Хранитель остаётся на месте, пока Ника читает развязку.
+      const [x,y]=this.trail.encounter;
+      this.markers.setDepth(y-1);
+      this.markers.add(this.add.image(x,y,'keeper_'+keepers[this.id-5],'happy')
+        .setOrigin(.5,1).setDisplaySize(58,58));
+      return;
+    }
     const place=([x,y]:Point,index:number,label:string)=>{
       const spot={x,y,index,label};
       this.spots.push(spot);
@@ -202,10 +212,11 @@ export class JourneyScene extends BaseScene {
       this.markers.add(zone);
       if(index===-1 && enemy){
         this.markers.add(this.add.ellipse(x,y-1,size*.62,4,0x081123,.56));
-        const sprite=this.add.sprite(x,y,'boss_'+enemy,'idle').setOrigin(.5,1);
+        const key=(boss?'keeper_':'boss_')+enemy;
+        const sprite=this.add.sprite(x,y,key,'idle').setOrigin(.5,1);
         sprite.setDisplaySize(size,size);
         this.markers.add(sprite);
-        sprite.play('boss_'+enemy+'-rest');
+        sprite.play(key+'-rest');
         return;
       }
       if(index===-2){
@@ -233,7 +244,7 @@ export class JourneyScene extends BaseScene {
       this.markers.addAt(icon,0);
       if(this.id!==8)this.tweens.add({targets:icon,y:-2,duration:900+index*45,yoyo:true,repeat:-1});
     };
-    if(enemy)place(this.trail.encounter,-1,lateEnemies[enemy].name);
+    if(label)place(this.trail.encounter,-1,label);
     else this.trail.pages.forEach((xy,index)=>{
       if(hasFlag(this.s,'page_'+this.id+'_'+index) || (this.id===8 && index!==i))return;
       place(xy,index,['Осмотреть снимок','Изучить следы','Забросить удочку','Открыть карту'][this.id-5]);
@@ -249,7 +260,7 @@ export class JourneyScene extends BaseScene {
       for(let j=0;j<i;j++){
         const l=LOCATIONS[j], prev=LOCATIONS[Math.max(0,j-1)];
         route.lineStyle(1,0xffe2a0).lineBetween(221+prev.x*.275,5+prev.y*.275,221+l.x*.275,5+l.y*.275);
-        route.fillStyle(this.s.completed[j]==='erase'?0x462f46:0xffcd51).fillCircle(221+l.x*.275,5+l.y*.275,2);
+        route.fillStyle(0xffcd51).fillCircle(221+l.x*.275,5+l.y*.275,2);
       }
     }
   }
@@ -279,11 +290,11 @@ export class JourneyScene extends BaseScene {
     this.hero.stop();
     const enemy=encounter(this.s,this.id);
     if(enemy){
-      if(enemy==='surveyor' && isBadRoute(this.s) && !hasFlag(this.s,'warning_8')){
-        setFlag(this.s,'warning_8');
-        this.say(['На карте остались пустоты. Если начать бой сейчас, даже пощада не спасёт все воспоминания.',
-          this.s.heroId==='master' && this.s.erasedKeepers && !hasFlag(this.s,'repaired')
-            ? 'Нажми Esc и открой меню карты. Мастер ещё может вернуть одно место.'
+      if(enemy==='surveyor' && isBadRoute(this.s) && !hasFlag(this.s,'locked_eraser') && !this.warned){
+        this.warned=true;
+        this.say(['Начав бой, ты закрепишь Путь Ластика. Даже пощада уже не изменит финал.',
+          canRepairKeeper(this.s)
+            ? 'Нажми Esc и открой меню карты. Мастер ещё может вернуть одно воспоминание.'
             : 'Пробел у Землемера — принять последствия и начать последний бой. Esc — вернуться на карту.']);
         return;
       }
@@ -351,7 +362,7 @@ export class JourneyScene extends BaseScene {
     Sfx.magic();
     this.refresh();
     if(this.id===7){
-      const lines=[this.s.completed[i]==='erase'?'Чистая бумага. Здесь было место, которое Ника стёрла.':'Из воды проступает рисунок. '+memories[i]+'.'];
+      const lines=[this.s.completed[i]==='erase'?'На рисунке все краски целы. А что здесь было, Ника не помнит.':'Из воды проступает рисунок. '+memories[i]+'.'];
       if(this.step===7)lines.push('С карты Землемера осыпалась серая крошка. Коснулась воды — и над озером поднялся туман.');
       this.say(lines);
     }

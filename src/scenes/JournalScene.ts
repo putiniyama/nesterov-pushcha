@@ -53,10 +53,13 @@ export class JournalScene extends BaseScene {
     const count = this.text(160,163,'',{size:7,color:P.gold,origin:[.5,0]});
     const inventory = [...new Set(s.items)].map(id=>
       (ITEMS[id]?.name ?? id)+'   × '+s.items.filter(item=>item===id).length);
-    const contents = this.text(22,43,inventory.join('\n') || 'Рюкзак пуст',{size:8,color:ink,lineSpacing:3});
+    if (hasFlag(s,'gift_case')) inventory.push('Лупа   +10% пощады в начале боя');
+    if (hasFlag(s,'gift_deer')) inventory.push('Рог   зов пущи в финале');
+    if (hasFlag(s,'gift_catfish')) inventory.push('Чистый лист от Сома');
+    const contents = this.text(22,41,inventory.join('\n') || 'Рюкзак пуст',{size:6.8,color:ink,lineSpacing:2});
     const rules = this.text(171,40,[
       'На 3 и 15 единицах памяти растёт запас замедления. Каждый тайник даёт ещё 0,25 с.',
-      'После трёх встреч доля Пустоты выше 30% ведёт к пути Ластика. Стёртый Хранитель меняет путь сразу.',
+      'После трёх встреч доля Пустоты выше 30% ведёт к пути Ластика. Если развеять босса, путь меняется сразу.',
     ].join('\n\n'),{size:6.7,wrap:126,color:ink,lineSpacing:1});
     const pages = s.unlocked+2;
     const render = () => {
@@ -73,13 +76,13 @@ export class JournalScene extends BaseScene {
       const loc = LOCATIONS[page];
       const info = chapterStatus(s,page);
       place.setText('0'+(page+1)+'   '+loc.name);
-      image.setTexture(...chapterArt(page)).setDisplaySize(125,69).setTint(s.completed[page]==='erase'?0x887888:0xffffff);
+      image.setTexture(...chapterArt(page)).setDisplaySize(125,69);
       note.setText(shield(s,page) ? notes[page] : 'Здесь будет моя запись. Нужно собрать рисунок в альбоме.');
       status.setText(info.objective || info.status);
       const secret = hasFlag(s,'secret_'+page) ? trails[page]?.note : undefined;
       detail.setText(secret || (page===0 && hasFlag(s,'feather_sketch') ? 'Белое перо с чёрным кончиком. Тимофей узнал его сразу.' :
         !s.completed[page] ? (page===0 && (!s.guide.present || hasFlag(s,'opushka_training')) ? 'Выйди к карте по тропе справа' : loc.task)+'. '+(shield(s,page)?'Щит примет первый удар в каждом бою.':'Собери рисунок для защиты в бою.') :
-        s.completed[page]==='erase' ? 'Туман остался. На месте Хранителя видны лишь следы ластика.' :
+        s.completed[page]==='erase' ? 'Краски на месте. Вместе с тенью исчезло одно воспоминание.' :
         'Цвет вернулся. Выбери это место на карте и нажми R, чтобы заглянуть туда снова.'));
 
     };

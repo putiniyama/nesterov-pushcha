@@ -9,7 +9,7 @@ import { GUIDE_NAME, GUIDE_LINES } from '../data/story';
 import { DialogBox, Speaker } from '../ui/DialogBox';
 import { Sfx, Music } from '../ui/sfx';
 import { Session, Storage } from '../state/storage';
-import { SaveData, completeLocation, completeEncounter, hasFlag, setFlag, nextGuideEvent, applyGuideEvent } from '../state/GameState';
+import { canEnter, SaveData, completeLocation, completeEncounter, hasFlag, setFlag, nextGuideEvent, applyGuideEvent } from '../state/GameState';
 import type { Dir } from '../art/characters';
 import type { BattleData, BattleResult } from './BattleScene';
 
@@ -68,6 +68,7 @@ export class PolyanaScene extends BaseScene {
     this.setup(P.fog);
     this.ambience('woods');
     if (!Session.save) { this.scene.start('Title'); return; }
+    if (!canEnter(Session.save, 2)) { this.scene.start('Map'); return; }
     const s = (this.s = Session.save);
     this.busy = false;
     this.held.clear();
@@ -102,13 +103,11 @@ export class PolyanaScene extends BaseScene {
 
     // вожак на холме
     const st = this.stallionState();
-    if (st !== 'erase') {
-      const spr = this.add.sprite(PY.stallion.x, PY.stallion.y, 'boss_stallion', st === 'spare' ? 'happy' : 'idle').setDisplaySize(55,55).setOrigin(0.5, 1).setDepth(PY.stallion.y);
-      if(!st)spr.play('boss_stallion-rest');
-      this.stallion = spr;
-      this.solids.push([PY.stallion.x - 14, PY.stallion.y - 4, 28, 4]);
-      if (!st) this.time.addEvent({ delay: 2600, loop: true, callback: () => { if (!this.busy && Math.random() < 0.5) this.paw(); } });
-    }
+    const spr = this.add.sprite(PY.stallion.x, PY.stallion.y, 'keeper_stallion', st ? 'happy' : 'idle').setDisplaySize(55,55).setOrigin(0.5, 1).setDepth(PY.stallion.y);
+    if(!st)spr.play('keeper_stallion-rest');
+    this.stallion = spr;
+    this.solids.push([PY.stallion.x - 14, PY.stallion.y - 4, 28, 4]);
+    if (!st) this.time.addEvent({ delay: 2600, loop: true, callback: () => { if (!this.busy && Math.random() < 0.5) this.paw(); } });
 
     // Блёклые
     for (const id of FOES) {
@@ -154,10 +153,10 @@ export class PolyanaScene extends BaseScene {
 
     if (this.ret) {
       this.busy = true;
-      this.time.delayedCall(450, () => this.afterBattle(this.ret!));
+      this.afterBattle(this.ret);
     } else if (!this.flag('polyana_hello')) {
+      this.busy = true;
       this.time.delayedCall(600, () => {
-        this.busy = true;
         this.say(this.pick(POLYANA.hello), () => { setFlag(s, 'polyana_hello'); this.save(); this.busy = false; });
       });
     }
@@ -365,7 +364,7 @@ export class PolyanaScene extends BaseScene {
     if (!st) return;
     st.stop().setFrame('ready');
     this.time.delayedCall(330,()=>{
-      if(st.active&&st.frame.name==='ready')st.play('boss_stallion-rest');
+      if(st.active&&st.frame.name==='ready')st.play('keeper_stallion-rest');
     });
     if (this.dist(st.x, st.y) < 200) Sfx.hoof();
   }
@@ -394,7 +393,6 @@ export class PolyanaScene extends BaseScene {
     if (hi >= 0) { this.horseInteract(hi); return; }
 
     if (this.stallion && this.stallionState() && near(PY.stallion.x, PY.stallion.y - 6, 26)) { this.look(POLYANA.look.stallionSpared); return; }
-    if (!this.stallion && this.stallionState() === 'erase' && near(PY.stallion.x, PY.stallion.y, 26)) { this.look(POLYANA.look.stallionErased); return; }
     if (this.flag('polyana_saddle_spare') && near(PY.saddle.x, PY.saddle.y, 18)) { this.look(POLYANA.look.saddleSpared); return; }
     if (near(PY.plate.x, PY.plate.y, 16)) { this.readPlate(); return; }
 
@@ -555,7 +553,7 @@ export class PolyanaScene extends BaseScene {
     const ex = pd.x + pd.w + 18;
     const inside = this.inPaddock(spot.x, spot.y);
     const midY = inside ? Phaser.Math.Clamp(spot.y, pd.y + 14, pd.y + pd.h - 6) : spot.y;
-    st.setFlipX(false).play('boss_stallion-trot-idle');
+    st.setFlipX(false).play('keeper_stallion-trot-idle');
     Sfx.hoof();
     this.tweens.add({
       targets: st, x: ex, y: midY, duration: 650, ease: 'Sine.easeIn',
@@ -590,7 +588,7 @@ export class PolyanaScene extends BaseScene {
     const pd = PADDOCK;
     const ex = pd.x + pd.w + 18;
     const goHill = () => {
-      st.setFlipX(true).play('boss_stallion-trot-happy');
+      st.setFlipX(true).play('keeper_stallion-trot-happy');
       this.tweens.add({
         targets: st, x: PY.stallion.x, y: PY.stallion.y, duration: 800, ease: 'Sine.easeInOut',
         onUpdate: () => st.setDepth(st.y),
@@ -758,35 +756,26 @@ export class PolyanaScene extends BaseScene {
       this.tweens.killTweensOf(st);
       st.stop().setAngle(0);
     }
-    if (result === 'spare') {
-      if (st) {
-        st.setFrame('happy');
-        Sfx.spare();
-        this.tweens.add({ targets: st, alpha: 0.4, duration: 450, yoyo: true,
-          onYoyo: () => st.setFrame('happy').setTint(0xffd272) });
-        this.sparkles(st.x, st.y - 26, 14, P.gold);
-      }
-      this.herdCheer();
-      const seq: Seq = [[NARR, POLYANA.stallionSpared]];
+    if (st) {
+      st.setFrame('happy');
+      Sfx.spare();
+      this.tweens.add({ targets: st, alpha: 0.4, duration: 450, yoyo: true,
+        onYoyo: () => st.setFrame('happy').setTint(0xffd272) });
+      this.sparkles(st.x, st.y - 26, 14, P.gold);
+    }
+    this.herdCheer();
+    const erased = result === 'erase';
+    const seq: Seq = [[NARR, erased ? POLYANA.stallionErased : POLYANA.stallionSpared]];
+    if (!erased) {
       if (this.guide()) seq.push([TIM, POLYANA.stallionSparedTim]);
       else seq.push([NARR, POLYANA.stallionSparedSolo]);
       if (gotShoe) seq.push([NARR, [POLYANA.gotHorseshoe]]);
-      this.time.delayedCall(1600, () => {
-        Sfx.neigh();
-        // Сокол уходит обратно на холм — к табуну
-        this.say(seq, () => this.stallionHome(() => this.checkGuideLeave(false, () => this.finish(POLYANA.outro))));
-      });
-    } else {
-      if (st) {
-        st.setFrame('hurt').setTint(hex(P.fog));
-        Sfx.scatter();
-        this.tweens.add({ targets: st, alpha: 0, y: st.y + 4, duration: 1400, ease: 'Quad.easeIn', onComplete: () => st.destroy() });
-        this.stallion = undefined;
-      }
-      // табун сбился в кучу и посерел
-      this.horses.forEach((img) => this.tweens.add({ targets: img, alpha: 0.75, duration: 1200 }));
-      this.time.delayedCall(1200, () => this.say([[NARR, POLYANA.stallionErased]], () => this.checkGuideLeave(true, () => this.finish(POLYANA.outroErased))));
     }
+    this.time.delayedCall(1600, () => {
+      Sfx.neigh();
+      const outro = erased ? POLYANA.outroErased : POLYANA.outro;
+      this.say(seq, () => this.stallionHome(() => this.checkGuideLeave(erased, () => this.finish(outro))));
+    });
   }
 
   /** Если путь стал плохим — Тимофей улетает прямо здесь. */

@@ -9,7 +9,7 @@ import { DialogBox, Speaker } from '../ui/DialogBox';
 import { ChoiceBox } from '../ui/ChoiceBox';
 import { Sfx, Music } from '../ui/sfx';
 import { Session, Storage } from '../state/storage';
-import { SaveData, completeLocation, hasFlag, setFlag } from '../state/GameState';
+import { canEnter, SaveData, completeLocation, hasFlag, setFlag } from '../state/GameState';
 import type { Dir } from '../art/characters';
 import type { BattleData, BattleResult } from './BattleScene';
 
@@ -48,6 +48,7 @@ export class OpushkaScene extends BaseScene {
     this.setup(P.meadow);
     this.ambience('woods');
     if (!Session.save) { this.scene.start('Title'); return; }
+    if (!canEnter(Session.save, 0)) { this.scene.start('Map'); return; }
     this.s = Session.save;
     this.busy = false;
     this.nearArmed = true;
@@ -104,7 +105,7 @@ export class OpushkaScene extends BaseScene {
 
     if (back) {
       this.busy = true;
-      this.time.delayedCall(450, () => this.afterBattle(this.result!));
+      this.afterBattle(this.result!);
     }
     else if (this.s.guide.present && !hasFlag(this.s, 'opushka_hello')) {
       this.busy = true;

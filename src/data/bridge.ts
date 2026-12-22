@@ -1,4 +1,4 @@
-import { completeEncounter, completeLocation, hasFlag, setFlag, type SaveData } from '../state/GameState';
+import { canEnter, completeEncounter, completeLocation, hasFlag, setFlag, type SaveData } from '../state/GameState';
 
 export const STOPS = [
   {
@@ -28,7 +28,7 @@ export function opening(s: SaveData): string[] {
   return [
     s.completed[3] === 'spare'
       ? 'С берега Красной Ника видит знакомую бумажную птицу. Та роняет на тропу старый билет.'
-      : 'К берегу Красной прибило клочки бумаги. Среди них Ника находит старый билет.',
+      : 'Письмо роняет старый билет на берег Красной. В уголке прилипли клочки чёрной кляксы.',
     'На билете — этот самый мост в Токаревке. Три арки на рисунке выцвели. Куда ехал поезд, тоже не разобрать.',
     'Ника раскрывает скетчбук. «Если я вспомню мост, может, удастся прочесть и билет?»',
   ];
@@ -37,7 +37,7 @@ export function opening(s: SaveData): string[] {
 export function ending(spared: boolean): string[] {
   return [
     spared ? '«Краснолесье… Теперь помню». Рельс отбивает четвёртый удар. На рисунке поезд доезжает до другого берега.'
-      : 'Рельс осыпается ржавчиной. С рисунка исчезает поезд. Остаются пять пустых арок.',
+      : 'Рельс свободен. Все пять арок в цвете, но с рисунка исчез поезд.',
     '«Из альбома Землемера». Ника срисовывает в скетчбук печать музея Краснолесья и номер 17.',
     'Получен Билет. С ним можно один раз выйти из обычного боя на карту.',
   ];
@@ -48,7 +48,8 @@ export function restored(s: SaveData): number {
 }
 
 export function resolveBridgeFight(s: SaveData, enemy: string, result: 'spare' | 'erase'): void {
-  if (!STOPS.some(stop => stop.enemy === enemy) || s.completed[4] || hasFlag(s, 'bridge_' + enemy)) return;
+  const next = STOPS.findIndex(stop => !hasFlag(s, 'bridge_' + stop.enemy));
+  if (!canEnter(s, 4) || STOPS[next]?.enemy !== enemy || !hasFlag(s, 'bridge_span' + next)) return;
   setFlag(s, 'bridge_' + enemy);
   if (enemy === 'rail') {
     completeLocation(s, 4, result);

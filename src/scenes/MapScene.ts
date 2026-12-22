@@ -1,12 +1,12 @@
 import { loadArt } from '../art/loadArt';
 import { chapterStatus, points, routeTarget } from '../data/route';
 import { chapterArt } from '../art/storybook';
-import { hasFlag, repairKeeper } from '../state/GameState';
+import { canRepairKeeper, repairKeeper } from '../state/GameState';
 import Phaser from 'phaser';
 import { BaseScene, Action } from './BaseScene';
 import { W } from '../config';
 import { P, hex } from '../art/palette';
-import { composeMap, Reveal, MAP_W, MAP_H } from '../art/map';
+import { composeMap, MAP_W, MAP_H } from '../art/map';
 import { LOCATIONS } from '../data/locations';
 import { GUIDE_LINES, GUIDE_NAME, GUIDE_HELLO_AGAIN } from '../data/story';
 import { DialogBox } from '../ui/DialogBox';
@@ -66,10 +66,23 @@ export class MapScene extends BaseScene {
     this.moving = false;
     this.busy = false;
 
-    if (isGameFinished(this.s)) { this.scene.start('Ending'); return; }
-
     this.drawMap();
-    this.add.image(89, 11, 'map').setOrigin(0).setDisplaySize(240, 152).setTint(0xb4d3cd);
+    if (isGameFinished(this.s)) {
+      this.add.image(160,90,'map');
+      const route = this.add.graphics();
+      LOCATIONS.forEach(({id,x,y}) => {
+        route.fillStyle(hex(P.ink)).fillCircle(x,y,5).fillStyle(hex(mint)).fillCircle(x,y,4);
+        this.text(x,y-.5,String(id+1),{size:6,color:P.ink,origin:[.5,.5]});
+      });
+      this.text(160,6,'Весь район в цвете   ·   '+completedCount(this.s)+' / '+LOCATIONS.length,
+        {size:9,color:mint,shadow:P.ink,origin:[.5,0]});
+      this.text(160,167,'Пробел   К финалу',{size:7,color:P.gold,shadow:P.ink,origin:[.5,0]});
+      Sfx.magic();
+      this.tapToAdvance();
+      this.onKey((a,e)=>{ if (a==='confirm' && !e.repeat) this.go('Ending'); });
+      return;
+    }
+    this.add.image(89, 11, 'map').setOrigin(0).setDisplaySize(240, 152);
     for (const [y, duration] of [[32, 38000], [119, 51000]]) {
       const fog = this.add.image(0, y, 'fog_light').setOrigin(0).setAlpha(.12);
       this.tweens.add({targets: fog, x: -70, duration, repeat: -1, yoyo: true});
@@ -150,12 +163,8 @@ export class MapScene extends BaseScene {
     const tex = (this.textures.exists('map')
       ? this.textures.get('map')
       : this.textures.createCanvas('map', MAP_W, MAP_H)) as Phaser.Textures.CanvasTexture;
-    const reveals: Reveal[] = [];
-    this.s.completed.forEach((c, i) => {
-      if (c) reveals.push({ x: LOCATIONS[i].x, y: LOCATIONS[i].y, r: c === 'erase' ? 26 : 36, kind: c === 'erase' ? 'bad' : 'good' });
-    });
     const color = this.textures.get('map_color').getSourceImage() as HTMLCanvasElement;
-    composeMap(tex.getContext(), color, reveals);
+    composeMap(tex.getContext(), color, this.s.completed);
     tex.refresh();
   }
 
@@ -172,17 +181,15 @@ export class MapScene extends BaseScene {
         for (let j=1; j<12; j++) g.fillStyle(hex(P.gold)).fillCircle(a.x+(x-a.x)*j/12,a.y+(y-a.y)*j/12,.8);
       } else {
         g.lineStyle(2,hex(P.ink),.7).lineBetween(a.x,a.y,x,y);
-        g.lineStyle(.85,hex(completed[i]==='erase'?P.hurt:mint)).lineBetween(a.x,a.y,x,y);
+        g.lineStyle(.85,hex(mint)).lineBetween(a.x,a.y,x,y);
       }
     }
     points.forEach(({x,y},i) => {
-      const erased = completed[i] === 'erase';
-      const tone = i>unlocked ? P.pencil : erased ? P.hurt : completed[i] ? mint : P.gold;
+      const tone = i>unlocked ? P.pencil : completed[i] ? mint : P.gold;
       if (i===current) this.pulse.lineStyle(.85,hex(P.gold)).strokeCircle(x,y,8.6);
       g.fillStyle(hex(P.ink)).fillCircle(x,y,6).fillStyle(hex(tone)).fillCircle(x,y,4.8);
-      if (erased) g.lineStyle(1,hex(P.hurt)).lineBetween(x-4,y+5,x+4,y-5);
       this.numbers[i].setColor(i>unlocked ? P.ink2 : P.ink);
-      this.labels[i].setVisible(i<=unlocked).setColor(i===current || i===unlocked ? P.gold : erased ? '#ffae9d' : P.white);
+      this.labels[i].setVisible(i<=unlocked).setColor(i===current || i===unlocked ? P.gold : P.white);
     });
   }
 
@@ -190,14 +197,17 @@ export class MapScene extends BaseScene {
     const i = this.s.current, done = this.s.completed[i];
     const info = chapterStatus(this.s,i);
     this.chapter.setText('ГЛАВА   0'+(i+1));
-    this.title.setText(LOCATIONS[i].name.replace(' ','\n'));
-    this.task.setText(i===0 && !done ? info.objective : info.status).setColor(done==='erase'?'#ffae9d':done?mint:P.gold);
+    this.title.setText(LOCATIONS[i].name.replace(' ','\n')).setScale(this.title.scaleY);
+    if (this.title.displayWidth > 84) this.title.displayWidth = 84;
+    this.task.setText(info.objective || info.status).setColor(done?mint:P.gold);
+    this.task.setScale(this.task.scaleY);
+    if (this.task.displayWidth > 84) this.task.displayWidth = 84;
     this.album.setText(info.album);
     this.action.setText(info.action);
     this.secondaryKey.setText(done ? 'R' : 'B');
     this.secondary.setText(done ? 'Вернуться' : 'Альбом');
-    this.postcard.setTexture(...chapterArt(i)).setDisplaySize(81,45).setTint(done==='erase'?0x938498:0xffffff);
-    this.status.setText('В цвете   '+this.s.completed.filter(c => c==='spare'||c==='calm').length+' / '+LOCATIONS.length);
+    this.postcard.setTexture(...chapterArt(i)).setDisplaySize(81,45);
+    this.status.setText('В цвете   '+completedCount(this.s)+' / '+LOCATIONS.length);
     this.drawNodes();
   }
 
@@ -276,7 +286,7 @@ export class MapScene extends BaseScene {
 
   private openMenu(): void {
     const options = ['Сохранить', 'Главное меню', 'Скетчбук', 'Альбом'];
-    if(this.s.heroId==='master' && this.s.erasedKeepers && !hasFlag(this.s,'repaired')) options.push('Вернуть место');
+    if(canRepairKeeper(this.s)) options.push('Вернуть память');
     options.push('Назад');
     this.menu.show(options, (i) => {
       if (i === 0) {
@@ -297,10 +307,10 @@ export class MapScene extends BaseScene {
         }, 190, 'Запись не удалась. Выйти без сохранения?');
       } else if(i===2) { this.go('Journal');
       } else if(i===3){ this.go('Album');
-      } else if(options[i]==='Вернуть место' && repairKeeper(this.s)) {
+      } else if(options[i]==='Вернуть память' && repairKeeper(this.s)) {
         Storage.save(this.s);
-        this.drawMap(); this.refreshLabels(); Sfx.magic();
-        this.say('Рисунок восстановлен. Цвет вернулся.');
+        this.refreshLabels(); Sfx.magic();
+        this.say('Воспоминание восстановлено.');
       }
     }, 136, 'Меню карты');
   }

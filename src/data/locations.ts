@@ -3,7 +3,7 @@ export interface LocationInfo {
   name: string;
   vibe: string; // подзаголовок «вайб»-заставки
   task: string; // спокойное задание
-  keeper: string; // Хранитель-босс ('' — на локации его нет)
+  keeper: string; // Кто просит помощи ('' — на локации его нет)
   scene: string;
   x: number; // позиция на карте района (320×180)
   y: number;

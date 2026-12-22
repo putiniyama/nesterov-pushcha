@@ -32,8 +32,11 @@ export class Typewriter {
           onDone?.();
         } else if (ch === '.' || ch === ',' || ch === '?' || ch === '!') {
           // небольшая пауза на знаках препинания
-          this.timer!.paused = true;
-          this.scene.time.delayedCall(ch === ',' ? 90 : 200, () => { if (this.timer) this.timer.paused = false; });
+          const paused = this.timer!;
+          paused.paused = true;
+          this.scene.time.delayedCall(ch === ',' ? 90 : 200, () => {
+            if (this.timer === paused) paused.paused = false;
+          });
         }
       },
     });
@@ -60,5 +63,7 @@ export class Typewriter {
     const caption = document.getElementById('touch-caption');
     if (caption?.textContent===this.full) caption.textContent='';
     this.timer?.remove();
+    this.timer = undefined;
+    this.done = true;
   }
 }

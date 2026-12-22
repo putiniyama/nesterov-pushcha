@@ -33,7 +33,7 @@ export function shield(s:SaveData,id:number) {
 export function difficulty(id:number, guardian:boolean, saved=0) {
   const level=Math.min(8,Math.max(0,id));
   const bonus=guardian ? .055 : 0;
-  // Даже при семи спасённых Хранителях последнее испытание сложнее восьмого.
+  // Даже при семи пощажённых тенях последнее испытание сложнее восьмого.
   const relief=level===8 ? Math.min(saved,7)*.006 : 0;
   return {
     speed:.88+level*.071+bonus-relief,

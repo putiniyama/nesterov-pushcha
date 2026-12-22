@@ -56,14 +56,19 @@ export function canWalk(id:number,x:number,y:number){
 
 // Тот же проход между предметами доступен при щелчке и при ручном управлении.
 export function routeTo(id:number,from:Point,to:Point):Point[]{
+  if(!canWalk(id,...from)||!canWalk(id,...to))return [];
+  // Проверяем оба угла шага. Иначе диагональ может задеть край стола
+  // между точками пути, и герой застрянет при небольшой длине кадра.
+  const clear=(x:number,y:number,a:number,b:number)=>
+    canWalk(id,a,b) && (x===a || y===b || (canWalk(id,x,b) && canWalk(id,a,y)));
   const queue:Point[][]=[[from]];
   const visited=new Set<string>();
   for(let i=0;i<queue.length;i++){
     const path=queue[i], [x,y]=path[path.length-1];
-    if(Math.hypot(x-to[0],y-to[1])<7)return [...path.slice(1),to];
+    if(Math.hypot(x-to[0],y-to[1])<7 && clear(x,y,...to))return [...path.slice(1),to];
     for(const [dx,dy] of [[6,0],[0,6],[-6,0],[0,-6],[6,6],[-6,6],[-6,-6],[6,-6]]){
       const a=x+dx,b=y+dy,k=Math.round(a)+','+Math.round(b);
-      if(visited.has(k)||!canWalk(id,a,b)||!canWalk(id,x+dx/2,y+dy/2))continue;
+      if(visited.has(k)||!clear(x,y,a,b))continue;
       visited.add(k);
       queue.push([...path,[a,b]]);
     }

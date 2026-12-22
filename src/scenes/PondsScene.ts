@@ -9,7 +9,7 @@ import { DialogBox, Speaker } from '../ui/DialogBox';
 import { ChoiceBox } from '../ui/ChoiceBox';
 import { Sfx, Music } from '../ui/sfx';
 import { Session, Storage } from '../state/storage';
-import { SaveData, completeLocation, completeEncounter, hasFlag, setFlag, isBadRoute } from '../state/GameState';
+import { canEnter, SaveData, completeLocation, completeEncounter, hasFlag, setFlag, isBadRoute } from '../state/GameState';
 import type { Dir } from '../art/characters';
 import type { BattleData, BattleResult } from './BattleScene';
 
@@ -63,6 +63,7 @@ export class PondsScene extends BaseScene {
     this.setup(P.fog);
     this.ambience('ponds');
     if (!Session.save) { this.scene.start('Title'); return; }
+    if (!canEnter(Session.save, 3)) { this.scene.start('Map'); return; }
     const s = (this.s = Session.save);
     this.busy = false;
     this.held.clear();
@@ -132,10 +133,10 @@ export class PondsScene extends BaseScene {
 
     if (this.ret) {
       this.busy = true;
-      this.time.delayedCall(450, () => this.afterBattle(this.ret!));
+      this.afterBattle(this.ret);
     } else if (!this.flag('ponds_hello')) {
+      this.busy = true;
       this.time.delayedCall(600, () => {
-        this.busy = true;
         this.say([[NARR, isBadRoute(s) ? T.helloBad : T.hello]], () => { setFlag(s, 'ponds_hello'); this.save(); this.busy = false; });
       });
     }
@@ -394,8 +395,8 @@ export class PondsScene extends BaseScene {
   /** Письмо показывается над почтовым ящиком. */
   private showLetter(): void {
     if (this.letter) return;
-    const l = this.add.sprite(PD.mailbox.x, PD.mailbox.y - 20, 'boss_letter', 'idle').setDisplaySize(36,36).setOrigin(0.5, 1).setDepth(PD.mailbox.y + 1);
-    l.play('boss_letter-rest');
+    const l = this.add.sprite(PD.mailbox.x, PD.mailbox.y - 20, 'keeper_letter', 'idle').setDisplaySize(36,36).setOrigin(0.5, 1).setDepth(PD.mailbox.y + 1);
+    l.play('keeper_letter-rest');
     this.letter = l;
   }
 
@@ -505,26 +506,17 @@ export class PondsScene extends BaseScene {
       if (result === 'spare' && s.items.length < BAG_MAX && !s.items.includes('stamp')) { s.items.push('stamp'); gotStamp = true; }
       this.save();
     }
-    const l = this.add.sprite(this.nika.x + 30, this.nika.y, 'boss_letter', result === 'spare' ? 'happy' : 'hurt').setDisplaySize(36,36).setOrigin(0.5, 1).setDepth(this.nika.y);
-    if (result === 'spare') {
-      Sfx.spare();
-      this.sparkles(l.x, l.y - 20, 14, P.mercy);
-      this.time.delayedCall(800, () => this.say([[NARR, T.letterSpared]], () => {
-        // бумажная птица улетает на восток
-        Sfx.whoosh();
-        this.tweens.add({ targets: l, x: l.x + 260, y: l.y - 140, scale: 0.4, angle: 20, duration: 2200, ease: 'Sine.easeIn', onComplete: () => l.destroy() });
-        this.time.delayedCall(1400, () => this.say([[NARR, gotStamp ? [T.gotStamp, ...T.outro] : T.outro]], () => this.finish()));
-      }));
-    } else {
-      l.setTint(hex(P.fog));
-      Sfx.scatter();
-      for (let i = 0; i < 16; i++) {
-        const b = this.add.image(l.x + Phaser.Math.Between(-12, 12), l.y - Phaser.Math.Between(4, 30), 'b_paper').setDepth(2000);
-        this.tweens.add({ targets: b, x: b.x + Phaser.Math.Between(-40, 40), y: b.y + Phaser.Math.Between(10, 50), alpha: 0, angle: 180, duration: 1200 + Math.random() * 600, onComplete: () => b.destroy() });
-      }
-      this.tweens.add({ targets: l, alpha: 0, duration: 900, onComplete: () => l.destroy() });
-      this.time.delayedCall(1100, () => this.say([[NARR, [...T.letterErased, ...T.outroErased]]], () => this.finish()));
-    }
+    this.letter?.destroy();
+    const l = this.add.sprite(this.nika.x + 30, this.nika.y, 'keeper_letter', 'happy')
+      .setDisplaySize(36,36).setOrigin(0.5, 1).setDepth(this.nika.y);
+    Sfx.spare();
+    this.sparkles(l.x, l.y - 20, 14, P.mercy);
+    const lines = result === 'spare' ? T.letterSpared : T.letterErased;
+    this.time.delayedCall(800, () => this.say([[NARR, lines]], () => {
+      Sfx.whoosh();
+      this.tweens.add({ targets: l, x: l.x + 260, y: l.y - 140, scale: 0.4, angle: 20, duration: 2200, ease: 'Sine.easeIn', onComplete: () => l.destroy() });
+      this.time.delayedCall(1400, () => this.say([[NARR, gotStamp ? [T.gotStamp, ...T.outro] : T.outro]], () => this.finish()));
+    }));
   }
 
   private finish(): void {

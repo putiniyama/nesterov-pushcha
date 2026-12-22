@@ -3,7 +3,10 @@ import {beast} from '../src/art/beasts';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {ENEMIES} from '../src/data/battles';
-import {enemyGrid} from '../src/art/enemyFrames';
+import {isShadow, shadows} from '../src/data/shadows';
+import {keepers} from '../src/data/journey';
+import {LOCATIONS} from '../src/data/locations';
+import {enemyGrid, residentGrid} from '../src/art/enemyFrames';
 import {nikaBattle,storkBattle} from '../src/art/partyFrames';
 import {edge,enemyFrames,ground,heroFrames,ink} from '../src/art/spriteInk';
 import type {PixelGrid} from '../src/art/pixels';
@@ -65,4 +68,21 @@ test('Все роли Ники различимы, а движение в бою
     const variants=roles.map(id=>checkFrame(nikaBattle(frame,id),id+' '+frame));
     assert.equal(new Set(variants).size,roles.length,frame);
   }
+});
+
+test('В каждой сюжетной главе Хранитель просит помощи против отдельной тени',()=>{
+  const silhouettes = new Set<string>();
+  const ids = ['vane','stallion','letter','rail',...keepers];
+  assert.equal(ids.length, LOCATIONS.length-1);
+  ids.forEach((id,i)=>{
+    assert.ok(isShadow(id));
+    assert.ok(shadows[id].request.includes(ENEMIES[id].name));
+    assert.notEqual(ENEMIES[id].name,LOCATIONS[i+1].keeper);
+    for(const pose of enemyFrames){
+      const helper = checkFrame(residentGrid(id,pose),id+' helper '+pose);
+      assert.notEqual(helper,enemyGrid(id,pose).data.join('|'));
+    }
+    silhouettes.add(enemyGrid(id,'idle').silhouette(ink).data.join('|'));
+  });
+  assert.equal(silhouettes.size,ids.length);
 });

@@ -8,6 +8,7 @@ import { Typewriter } from './Typewriter';
 export interface Speaker {
   name: string;
   portrait?: string; // ключ текстуры 32×32; без портрета — табличка, надпись
+  frame?: string;
   pitch?: number;
 }
 
@@ -38,7 +39,7 @@ export class DialogBox {
     this.portrait = undefined;
     if (speaker.portrait) {
       g.fillStyle(hex(P.ink3), 1).fillRect(9, y + 9, 34, 34);
-      this.portrait = s.add.image(10, y + 10, speaker.portrait)
+      this.portrait = s.add.image(10, y + 10, speaker.portrait, speaker.frame)
         .setDisplaySize(32, 32).setOrigin(0, 0).setDepth(101);
     }
     this.nameText = s.text(tx, y + 5, speaker.name, { size: 7, color: P.gold }).setDepth(101);

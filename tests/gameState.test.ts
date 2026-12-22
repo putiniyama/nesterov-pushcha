@@ -10,7 +10,7 @@ function playEvents(s: ReturnType<typeof newGame>) {
   return shown;
 }
 
-test('гид есть только в первом прохождении', () => {
+test('гид есть в первом прохождении и пропускает следующее', () => {
   const meta = newMeta();
   assert.equal(newGame('nika', meta).guide.present, true);
   meta.runsCompleted = 1;
@@ -22,7 +22,7 @@ test('гид есть только в первом прохождении', () =
 test('добрый путь: гид здоровается, комментирует 1 и 2, прощается после 3-й локации', () => {
   const s = newGame('nika', newMeta());
   assert.deepEqual(playEvents(s), ['hello']);
-  completeLocation(s, 0, 'spare');
+  completeLocation(s, 0, 'calm');
   assert.deepEqual(playEvents(s), ['after1']);
   completeLocation(s, 1, 'spare');
   assert.deepEqual(playEvents(s), ['after2']);
@@ -34,10 +34,11 @@ test('добрый путь: гид здоровается, комментиру
   assert.deepEqual(playEvents(s), []);
 });
 
-test('плохой путь: гид уходит сразу после развеянного Хранителя', () => {
+test('плохой путь: гид уходит сразу после развеянной тени', () => {
   const s = newGame('nika', newMeta());
   playEvents(s);
-  completeLocation(s, 0, 'erase');
+  completeLocation(s, 0, 'calm');
+  completeLocation(s, 1, 'erase');
   assert.equal(isBadRoute(s), true);
   assert.deepEqual(playEvents(s), ['leave_bad']);
   assert.equal(s.guide.gone, 'bad');
@@ -46,7 +47,7 @@ test('плохой путь: гид уходит сразу после разв�
 test('развеять после ухода гида — гид уже не возвращается', () => {
   const s = newGame('nika', newMeta());
   playEvents(s);
-  for (let i = 0; i < 3; i++) { completeLocation(s, i, 'spare'); playEvents(s); }
+  for (let i = 0; i < 3; i++) { completeLocation(s, i, i ? 'spare' : 'calm'); playEvents(s); }
   completeLocation(s, 3, 'erase');
   assert.deepEqual(playEvents(s), []);
   assert.equal(s.guide.gone, 'farewell');
@@ -55,7 +56,7 @@ test('развеять после ухода гида — гид уже не в�
 test('открытие точек и концовки', () => {
   const meta = newMeta();
   const s = newGame('nika', meta);
-  for (let i = 0; i < 9; i++) completeLocation(s, i, 'spare');
+  for (let i = 0; i < 9; i++) completeLocation(s, i, i ? 'spare' : 'calm');
   assert.equal(s.unlocked, 8);
   assert.equal(finishRun(meta, s), 'good');
   assert.equal(meta.runsCompleted, 1);
@@ -120,4 +121,18 @@ test('сила Ники растёт на 1–2% за развеянного в�
   assert.equal(growPower(s, () => 0.1), 1);
   assert.equal(growPower(s, () => 0.9), 2);
   assert.equal(s.power, 3);
+});
+
+test('Нельзя перепрыгнуть главу, зачесть бой на Опушке или получить награду дважды',()=>{
+  const s = newGame('nika',newMeta());
+  const start = structuredClone(s);
+  for(const i of [-1, 0, 1, 3, 8, 9]) completeLocation(s,i,'erase');
+  assert.deepEqual(s,start);
+  completeLocation(s,0,'calm');
+  completeLocation(s,1,'calm');
+  assert.equal(s.unlocked,1);
+  completeLocation(s,1,'spare');
+  const saved = structuredClone(s);
+  completeLocation(s,1,'erase');
+  assert.deepEqual(s,saved);
 });

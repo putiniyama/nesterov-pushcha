@@ -62,7 +62,9 @@ test('Мастер может исправить потерю перед фин�
   for(let i=1;i<8;i++)completeLocation(s,i,i===5?'erase':'spare');
   const locked=structuredClone(s);
   setFlag(locked,'locked_eraser');
+  assert.equal(repairKeeper(locked),false);
   completeLocation(locked,8,'spare');
+  assert.equal(repairKeeper(locked),false);
   assert.equal(endingFor(locked),'bad');
   assert.ok(repairKeeper(s));
   completeLocation(s,8,'spare');

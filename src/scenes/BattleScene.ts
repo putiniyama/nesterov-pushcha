@@ -4,7 +4,8 @@ import { edge, type Frame } from '../art/spriteInk';
 import {mercyGain, Trial, trials, challengeFor, battleStats, crosses, critical, finalAttacks, type Key} from '../data/combat';
 import {TrialView} from '../ui/TrialView';
 import {difficulty, shield, memorySkills, phaseHints} from '../data/memory';
-import { keepers } from '../data/journey';
+import { isShadow, shadows } from '../data/shadows';
+import { LOCATIONS } from '../data/locations';
 import { isBadRoute, setFlag } from '../state/GameState';
 import Phaser from 'phaser';
 import { BaseScene, Action, drawPanel } from './BaseScene';
@@ -14,7 +15,7 @@ import { ENEMIES, EnemyInfo, ActInfo, TUTORIAL, MemberId, AttackId, CALL_STORK }
 import { ITEMS } from '../data/items';
 import { attackCycle } from '../data/attackCycle';
 import { HEROES, GUIDE_NAME } from '../data/story';
-import { DialogBox } from '../ui/DialogBox';
+import { DialogBox, type Speaker } from '../ui/DialogBox';
 import { Typewriter } from '../ui/Typewriter';
 import { Sfx, Music } from '../ui/sfx';
 import { Session, Storage } from '../state/storage';
@@ -195,7 +196,7 @@ export class BattleScene extends BaseScene {
     this.enemyHp = this.enemy.hp;
     const state = Session.save;
     const id = this.chapterId;
-    const guardian = keepers.includes(this.enemy.id) || ['vane','stallion','letter','rail'].includes(this.enemy.id);
+    const guardian = isShadow(this.enemy.id);
     this.guardian=guardian;
     this.stats=battleStats(id,guardian);
     this.trial=undefined;
@@ -210,7 +211,10 @@ export class BattleScene extends BaseScene {
     this.focusBar=undefined;
     this.protectedByAlbum = !!state && shield(state,id);
     this.mercy = state && hasFlag(state,'gift_case') ? 10 : 0;
-    if (this.enemy.id === 'surveyor' && state && isBadRoute(state)) setFlag(state,'locked_eraser');
+    if (this.enemy.id === 'surveyor' && state && isBadRoute(state) && !hasFlag(state,'locked_eraser')) {
+      setFlag(state,'locked_eraser');
+      Storage.save(state);
+    }
     this.mode = 'busy';
     this.members = [];
     this.bullets = [];
@@ -344,6 +348,12 @@ export class BattleScene extends BaseScene {
 
   private async run(): Promise<void> {
     await this.delay(600);
+    const { id } = this.enemy;
+    if (isShadow(id)) {
+      await this.talk([shadows[id].request], {
+        name: LOCATIONS[this.chapterId].keeper, portrait: 'keeper_'+id, frame: 'idle',
+      });
+    }
     await this.say(this.enemy.intro ?? `${this.enemy.name} преграждает путь! Ну, как преграждает — стоит.`);
     if (this.cfg.training) await this.tut('start');
     while (!this.ended) {
@@ -359,16 +369,16 @@ export class BattleScene extends BaseScene {
     return new Promise((res) => this.time.delayedCall(ms, res));
   }
 
-  private talk(lines: string[]): Promise<void> {
+  private talk(lines: string[], speaker: Speaker = { name: GUIDE_NAME, portrait: 'portrait_stork', pitch: 0.75 }): Promise<void> {
     return new Promise((res) => {
       const prev = this.mode;
       this.mode = 'dialog';
       this.boxTw.destroy();
       this.boxText.setText('');
       this.advanceHint.setVisible(false);
-      // Во время реплик гида команды недоступны. Оставляем обоих героев и шкалу пощады на виду.
+      // Во время диалога команды недоступны. Оставляем обоих героев и шкалу пощады на виду.
       const cover=this.add.rectangle(0,118,W,62,hex(P.ink)).setOrigin(0).setDepth(99);
-      this.dialog.show({ name: GUIDE_NAME, portrait: 'portrait_stork', pitch: 0.75 }, lines, () => {
+      this.dialog.show(speaker, lines, () => {
         cover.destroy();
         this.mode = prev;
         res();
@@ -500,8 +510,8 @@ export class BattleScene extends BaseScene {
         this.openList(list, (i) => {
           const id = this.items[i];
           if (id === 'ticket') {
-            if (this.cfg.training || keepers.includes(this.enemy.id) || ['scarecrow', 'vane', 'stallion', 'letter', 'rail'].includes(this.enemy.id)) {
-              back(); this.boxTw.start('Хранитель преграждает путь. Сохрани билет для обычного боя.');
+            if (this.cfg.training || this.guardian || this.enemy.id==='scarecrow') {
+              back(); this.boxTw.start('Сохрани билет для обычного боя.');
             } else {
               this.items.splice(i, 1);
               for (const member of this.members) if (member.plan?.item) this.items.push(member.plan.item);
@@ -1165,7 +1175,7 @@ export class BattleScene extends BaseScene {
         });
       });
     }
-    // На второй фазе Хранитель добавляет собственный приём с предупреждением.
+    // На второй фазе босс добавляет собственный приём с предупреждением.
     if(phaseHints[this.enemy.id] && this.turn>=2 && kind!=='gallop'){
       const warn=this.pace.warning;
       const special=()=>{
@@ -1346,7 +1356,7 @@ export class BattleScene extends BaseScene {
         break;
       }
 
-      // ---------- Ржавый флюгер: сложно, но без урона пройти можно ----------
+      // ---------- Вихреклюв: сложно, но без урона пройти можно ----------
       case 'compass': { // буква стороны света мигает у края — потом оттуда летит стрелка
         const sides = [
           { ch: 'С', mark: (p: number) => [p, TOP - 8], from: (p: number) => [p, TOP - 18], v: [0, 100], rot: Math.PI / 2, w: 3, h: 9 },
@@ -1423,7 +1433,7 @@ export class BattleScene extends BaseScene {
         every(640, () => this.spawn('b_stirrup', rx(), TOP - 12, { vy: 38, w: 6, h: 7, sway: 1.6 }), true);
         break;
 
-      // ---------- Серый жеребец ----------
+      // ---------- Ночной ловчий ----------
       case 'stomp': { // топот: волна копыт снизу, два соседних столбца свободны
         const cols = 7, cw = BOX.w / cols;
         let safe = Phaser.Math.Between(0, cols - 2);
@@ -1528,7 +1538,7 @@ export class BattleScene extends BaseScene {
         every(700, () => this.spawnText('.', rx(), TOP - 10, { vy: 34, w: 2, h: 2 }, P.fogLight));
         break;
 
-      // ---------- Неотправленное письмо ----------
+      // ---------- Чернильная пасть ----------
       case 'envelopes': { // конверты-бумеранги: влетают, разворачиваются и улетают обратно
         let fromRight = true;
         every(820, () => {
@@ -1780,7 +1790,7 @@ export class BattleScene extends BaseScene {
       this.keptUsed = [];
     }
     if(this.enemy.id==='surveyor' && Session.save && hasFlag(Session.save,'locked_eraser') && result==='spare'){
-      await this.say('«Ты оставила меня на карте. А кто вернёт тех, кого мы стёрли?»');
+      await this.say('«Я больше ничего не сотру. А кто вернёт то, что ты уже забыла?»');
     }
     this.go(this.cfg.returnTo, { ...(this.cfg.returnData ?? {}), result }, 600);
   }

@@ -1,8 +1,14 @@
 import {Ink,ink,shadow,plum,snow,white,gold,sun,bronze,red,dark,blue,sky,ice,teal,mint,type Frame} from './spriteInk';
 import {beast,catfish} from './beasts';
 import {keeper} from './keepers';
+import {isShadow} from '../data/shadows';
+import {shadowGrid} from './shadows';
 
 export function enemyGrid(id:string,f:Frame){
+  return isShadow(id) ? shadowGrid(id,f) : residentGrid(id,f);
+}
+
+export function residentGrid(id:string,f:Frame){
   if(['deer','wolf','stallion'].includes(id))return beast(id,f);
   if(id==='catfish')return catfish(f);
   if(['scarecrow','vane','rail','case','surveyor','lost'].includes(id))return keeper(id,f);

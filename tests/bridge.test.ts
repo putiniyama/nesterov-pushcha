@@ -48,3 +48,13 @@ for (const result of ['spare', 'erase'] as const) {
     assert.match(ending(result === 'spare')[1], /Землемера/);
   });
 }
+
+test('Билет выдаётся только после трёх арок и встреч по порядку',()=>{
+  const s = atBridge('erase');
+  resolveBridgeFight(s,'nut','erase');
+  setFlag(s,'bridge_span2');
+  resolveBridgeFight(s,'rail','spare');
+  assert.equal(s.items.includes('ticket'),false);
+  assert.equal(s.completed[4],null);
+  assert.equal(s.emptiness,1);
+});

@@ -6,7 +6,7 @@ import { ARCH_STEP, BANK, FIRST_ARCH } from '../art/bridge';
 import { P, hex } from '../art/palette';
 import { STOPS, opening, ending, restored, resolveBridgeFight } from '../data/bridge';
 import { Session, Storage } from '../state/storage';
-import { hasFlag, setFlag } from '../state/GameState';
+import { canEnter, hasFlag, setFlag } from '../state/GameState';
 import { DialogBox } from '../ui/DialogBox';
 import { ChoiceBox } from '../ui/ChoiceBox';
 import { Sfx, Music } from '../ui/sfx';
@@ -59,7 +59,7 @@ export class BridgeScene extends BaseScene {
     this.ambience('bridge');
     const save = Session.save;
     if (!save) { this.scene.start('Title'); return; }
-    if (save.completed[4]) { this.scene.start('Map'); return; }
+    if (!canEnter(save, 4)) { this.scene.start('Map'); return; }
     const foe = STOPS.find(f => f.enemy === this.arrival.enemy);
     const result = this.arrival.result;
     if (foe && result) {
@@ -72,8 +72,8 @@ export class BridgeScene extends BaseScene {
     this.add.image(0, 0, 'bridge_sketch').setOrigin(0).setDisplaySize(320,180);
     STOPS.forEach((f, i) => {
       if (this.flag('span' + i)) this.reveal(i);
-      if (this.flag(f.enemy) && !(f.enemy === 'rail' && result === 'spare')) return;
-      const key='boss_'+f.enemy, size=f.enemy==='rail'?40:36;
+      if (this.flag(f.enemy) && f.enemy !== 'rail') return;
+      const key=f.enemy==='rail'?'keeper_rail':'boss_'+f.enemy, size=f.enemy==='rail'?40:36;
       this.add.ellipse(f.foeX,BANK-1,21,4,0x081123,.55).setDepth(2);
       const sprite=this.add.sprite(f.foeX,BANK,key,this.flag(f.enemy)?'happy':'idle')
         .setDisplaySize(size,size).setOrigin(.5,1).setDepth(3);
