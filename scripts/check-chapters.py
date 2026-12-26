@@ -48,6 +48,26 @@ with sync_playwright() as p:
           expect(!p.active,'pencil end');
         }
         if(id===0){
+          // У спила, грибов и дальнего конца разная высота над низом кадра.
+          const log=c.children.list.find(o=>o.frame?.name==='op_log');
+          const shadow=c.children.list.find(o=>o.texture?.key==='contact_op_log');
+          expect(log && shadow && shadow.depth<log.depth,'log shadow');
+          const source=document.createElement('canvas');
+          const f=log.frame;
+          source.width=f.cutWidth;source.height=f.cutHeight;
+          const ctx=source.getContext('2d');
+          ctx.drawImage(f.source.image,-f.cutX,-f.cutY);
+          const mask=shadow.texture.getSourceImage().getContext('2d');
+          for(const u of [.15,.4,.65,.84]){
+            const column=ctx.getImageData(Math.floor(u*source.width),0,1,source.height).data;
+            let bottom=source.height;
+            while(bottom && column[bottom*4-1]<128)bottom--;
+            const x=log.x+(u-log.originX)*log.displayWidth;
+            const y=log.y+(bottom/source.height-log.originY)*log.displayHeight;
+            const alpha=dy=>mask.getImageData(Math.floor((x-shadow.x)/shadow.scaleX),
+              Math.floor((y+dy-shadow.y)/shadow.scaleY),1,1).data[3];
+            expect(alpha(.35)>80 && alpha(3)===0,'log contact '+u);
+          }
           const {x,y}=c.nika;
           c.nika.setPosition(654,116);
           c.tryMove(0,-2);

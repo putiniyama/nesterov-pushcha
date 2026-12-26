@@ -1,3 +1,4 @@
+import { sceneryProp } from '../art/contact';
 import { bindTouchKeys, inputHint, touchMode } from '../ui/touch';
 import { Session } from '../state/storage';
 import { Sketch } from '../ui/Sketch';
@@ -102,22 +103,7 @@ export abstract class BaseScene extends Phaser.Scene {
   }
 
   protected sceneryProp(x: number, y: number, key: string): Phaser.GameObjects.Image {
-    // В атласе корни, нижний край камня и настил беседки на разной высоте.
-    const foliage: Record<string, [number, number, number]> = {
-      op_tree:[60,.92,32], op_pine:[56,.93,29], py_appletree:[67,.91,19],
-      op_bush:[30,.80,24], pd_blossom:[66,.91,17], pd_maple:[69,.91,19],
-      op_log:[36,.78,30], pd_gazebo:[65,.88,51], op_rock:[21,.80,18],
-    };
-    const entry = foliage[key];
-    if (entry) {
-      const [size,base,width] = entry;
-      this.footprint(x,y,width,.55);
-      return this.add.image(x,y,'foliage',key).setOrigin(.5,base).setDisplaySize(size,size).setDepth(y);
-    }
-    const image = this.add.image(x,y,key).setOrigin(.5,1).setDepth(y);
-    const narrow = ['op_sign','op_signpost','tw_lamp','pd_mailbox'].includes(key);
-    this.footprint(x,y,narrow ? 7 : image.displayWidth*.9,.55);
-    return image;
+    return sceneryProp(this, x, y, key);
   }
 
   text(x: number, y: number, str: string, o: TextOpts = {}): Phaser.GameObjects.Text {
