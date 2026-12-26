@@ -21,6 +21,7 @@ function read<T>(key: string): T | null {
 }
 
 function write(key: string, value: unknown): boolean {
+  if (Session.editor) return true; // проверки редактора остаются в оперативной памяти
   try {
     localStorage.setItem(key, JSON.stringify(value));
     return true;
@@ -91,14 +92,14 @@ function autoWrite(key: string, value: unknown): boolean {
 export const Storage = {
   loadSave: () => restore(read<SaveData>(SAVE_KEY)),
   save: (s: SaveData) => autoWrite(SAVE_KEY, s),
-  clearSave: () => { try { localStorage.removeItem(SAVE_KEY); } catch { /* */ } },
+  clearSave: () => { if (Session.editor) return; try { localStorage.removeItem(SAVE_KEY); } catch { /* */ } },
   loadMeta: restoreMeta,
   saveMeta: (m: MetaData) => autoWrite(META_KEY, m),
   resetAll: () => { try { localStorage.removeItem(SAVE_KEY); localStorage.removeItem(META_KEY); } catch { /* */ } },
 };
 
 /** Текущая игра в памяти: общая для всех сцен. */
-export const Session: { save: SaveData | null; meta: MetaData } = {
+export const Session: { save: SaveData | null; meta: MetaData; editor?: { id:number; role:number; level:number } } = {
   save: null,
   meta: newMeta(),
 };

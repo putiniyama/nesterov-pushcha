@@ -17,7 +17,7 @@ export type Rect = [number, number, number, number];
 export const PD = {
   start: { x: 18, y: 262 },
   door: { x: 280, y: 99 },
-  mailbox: { x: 398, y: 116 },
+  mailbox: { x: 398, y: 134 },
   gazebo: { x: 280, y: 200 },
   typo: { x: 186, y: 128 },
   hush: { x: 330, y: 268 },
@@ -38,25 +38,25 @@ export function inPond(x: number, y: number): boolean {
 
 /** Четыре обрывка стихотворения: весна, лето, осень, зима. */
 export const SCRAPS = [
-  { x: 58, y: 120 }, // под цветущей яблоней
+  { x: 54, y: 154 }, // под цветущей яблоней
   { x: 196, y: 222 }, // у кувшинок на левом пруду
-  { x: 502, y: 132 }, // под клёном
+  { x: 505, y: 156 }, // под клёном
   { x: 474, y: 286 }, // на заиндевевшей скамейке
 ];
 
 export interface PdProp { key: string; x: number; y: number; solid?: [number, number] }
 
 export const PD_PROPS: PdProp[] = [
-  { key: 'pd_blossom', x: 40, y: 111, solid: [8, 5] },
-  { key: 'pd_maple', x: 524, y: 122, solid: [8, 5] },
+  { key: 'pd_blossom', x: 36, y: 151, solid: [8, 5] },
+  { key: 'pd_maple', x: 524, y: 154, solid: [8, 5] },
   { key: 'pd_bench', x: 474, y: 280, solid: [26, 3] },
   { key: 'pd_gazebo', x: PD.gazebo.x, y: PD.gazebo.y, solid: [54, 16] },
   { key: 'pd_mailbox', x: PD.mailbox.x, y: PD.mailbox.y, solid: [8, 3] },
   { key: 'op_sign', x: 46, y: 276, solid: [4, 3] },
-  { key: 'op_bush', x: 150, y: 290, solid: [23, 12] },
-  { key: 'op_bush', x: 238, y: 296, solid: [23, 12] },
-  { key: 'op_bush', x: 372, y: 296, solid: [23, 12] },
-  { key: 'op_bush', x: 548, y: 292, solid: [23, 12] },
+  { key: 'op_bush', x: 150, y: 286, solid: [23, 12] },
+  { key: 'op_bush', x: 238, y: 286, solid: [23, 12] },
+  { key: 'op_bush', x: 372, y: 286, solid: [23, 12] },
+  { key: 'op_bush', x: 538, y: 286, solid: [23, 12] },
   { key: 'op_rock', x: 350, y: 160, solid: [18, 6] },
 ];
 
@@ -76,8 +76,8 @@ export const PD_LOOKS: { key: string; x: number; y: number; r: number }[] = [
   { key: 'pondL', x: 110, y: 196, r: 70 },
   { key: 'pondR', x: 452, y: 206, r: 70 },
   { key: 'sign', x: 46, y: 274, r: 12 },
-  { key: 'blossom', x: 40, y: 109, r: 14 },
-  { key: 'maple', x: 524, y: 120, r: 14 },
+  { key: 'blossom', x: 36, y: 149, r: 14 },
+  { key: 'maple', x: 524, y: 152, r: 14 },
   { key: 'bench', x: 474, y: 280, r: 18 },
 ];
 

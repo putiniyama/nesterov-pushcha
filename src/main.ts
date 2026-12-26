@@ -1,3 +1,4 @@
+import { EditorScene } from './scenes/EditorScene';
 import { JournalScene } from './scenes/JournalScene';
 import { RevisitScene } from './scenes/RevisitScene';
 import { AlbumScene } from './scenes/AlbumScene';
@@ -50,7 +51,7 @@ async function start(): Promise<void> {
     roundPixels: true,
     audio: { noAudio: true }, // звуки синтезируем сами (src/ui/sfx.ts)
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-    scene: [BootScene, TitleScene, IntroScene, QuestionScene, SelectScene, DetailScene, MapScene, AlbumScene, JournalScene, RevisitScene, LocationIntroScene, OpushkaScene, TowerScene, PolyanaScene, PondsScene, BridgeScene, JourneyScene, BattleScene, EndingScene],
+    scene: [BootScene, TitleScene, IntroScene, QuestionScene, SelectScene, EditorScene, DetailScene, MapScene, AlbumScene, JournalScene, RevisitScene, LocationIntroScene, OpushkaScene, TowerScene, PolyanaScene, PondsScene, BridgeScene, JourneyScene, BattleScene, EndingScene],
   });
 
   attachPhaserLandscape(game);

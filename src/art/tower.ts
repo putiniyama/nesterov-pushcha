@@ -15,7 +15,7 @@ export type Rect = [number, number, number, number];
 
 /** Где что стоит. Координаты — «ноги» объекта (низ по центру). */
 export const TW = {
-  start: { x: 60, y: 388 },
+  start: { x: 75, y: 389 },
   draft: { x: 236, y: 294 },
   pigeon: { x: 276, y: 198 },
   nest: { x: 172, y: 90 },
@@ -54,17 +54,17 @@ export interface TProp { key: string; x: number; y: number; solid?: [number, num
 export const TW_PROPS: TProp[] = [
   { key: 'tw_bench', x: 96, y: 372, solid: [24, 3] },
   { key: 'tw_toolbox', x: TW.toolbox.x, y: TW.toolbox.y, solid: [14, 3] },
-  { key: 'tw_lamp', x: 150, y: 366, solid: [3, 2] },
-  { key: 'op_sign', x: 206, y: 368, solid: [4, 3] },
-  { key: 'op_bush', x: 330, y: 366, solid: [14, 4] },
-  { key: 'op_bush', x: 22, y: 402, solid: [23, 8] },
-  { key: 'op_bush', x: 458, y: 402, solid: [23, 8] },
+  { key: 'tw_lamp', x: 150, y: 390, solid: [3, 2] },
+  { key: 'op_sign', x: 206, y: 374, solid: [4, 3] },
+  { key: 'op_bush', x: 334, y: 378, solid: [14, 4] },
+  { key: 'op_bush', x: 26, y: 389, solid: [23, 8] },
+  { key: 'op_bush', x: 455, y: 389, solid: [23, 8] },
 ];
 
 /** Пять веток для гнезда: две во дворе, по одной на площадках и на галерее. */
 export const BRANCHES = [
-  { x: 46, y: 398 },
-  { x: 434, y: 394 },
+  { x: 119, y: 386 },
+  { x: 421, y: 390 },
   { x: 196, y: 293 },
   { x: 222, y: 197 },
   { x: 222, y: 82 },
@@ -73,9 +73,9 @@ export const BRANCHES = [
 /** Что можно осмотреть ПРОБЕЛОМ (тексты — в data/tower.ts). */
 export const TW_LOOKS: { key: string; x: number; y: number; r: number }[] = [
   { key: 'door', x: 240, y: 352, r: 16 },
-  { key: 'sign', x: 206, y: 366, r: 12 },
+  { key: 'sign', x: 206, y: 372, r: 12 },
   { key: 'bench', x: 96, y: 370, r: 16 },
-  { key: 'lamp', x: 150, y: 364, r: 10 },
+  { key: 'lamp', x: 150, y: 388, r: 10 },
   { key: 'window1', x: 237, y: 280, r: 14 },
   { key: 'window2', x: 237, y: 184, r: 14 },
   { key: 'tank', x: 240, y: 62, r: 30 },
@@ -124,11 +124,13 @@ function drawErased(ctx: CanvasRenderingContext2D, [x, y, w, h]: Rect): void {
 export function drawTower(): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(TW_W, TW_H);
 
-  // небо: серо-сиреневое, к земле туман гуще
-  const bands: [number, number, string, string][] = [[0, 120, P.sky1, P.sky2], [120, 250, P.sky2, P.fog], [250, 354, P.fog, P.fogLight]];
-  for (const [y0, y1, a, b] of bands)
-    for (let y = y0; y < y1; y++)
-      for (let x = 0; x < TW_W; x++) px(ctx, x, y, hash(x, y, 51) < (y - y0) / (y1 - y0) ? b : a);
+  const sky = ctx.createLinearGradient(0, 0, 0, 315);
+  sky.addColorStop(0, '#91b9dd');
+  sky.addColorStop(.5, '#bdc8e4');
+  sky.addColorStop(.79, '#efb8a5');
+  sky.addColorStop(1, '#ffce91');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, TW_W, TW_H);
 
   // город вдали — серый, туман уже стёр его цвет
   for (const [from, to] of [[-6, 172], [306, TW_W + 6]]) {
@@ -218,14 +220,14 @@ export function drawTower(): HTMLCanvasElement {
   fill(ctx,171,16,138,1,P.wood);
   fill(ctx,170,53,140,2,P.woodDark);
 
-  // галерея: дощатый настил
+  // Серая плитка верхней галереи, как и в бою с флюгером.
   const [gx, gy, gw, gh] = GALLERY;
   for (let y = gy; y < gy + gh; y++)
     for (let x = gx; x < gx + gw; x++) {
-      const row = Math.floor((y - gy) / 4);
-      let col: string = (y - gy) % 4 === 3 ? P.woodDark : hash(x >> 4, row, 58) > 0.75 ? P.dirtDark : P.wood;
-      if ((x + row * 5) % 24 === 0) col = P.woodDark;
-      px(ctx, x, y, col);
+      const row = Math.floor((y-gy)/6);
+      const col = Math.floor((x-gx)/14);
+      const seam = (y-gy)%6===5 || (x-gx)%14===13;
+      px(ctx,x,y,seam?'#414852':(y-gy)%6===0?'#afb3b4':hash(col,row,58)>.55?'#767c87':'#868995');
     }
   fill(ctx, gx, 64, gw, 2, P.ink3); // тень от бака
   // перила спереди (проход к лестнице открыт)
@@ -256,14 +258,26 @@ export function drawTower(): HTMLCanvasElement {
       px(ctx, x, y, col);
     }
   for (let x = 160; x < 320; x++) if (hash(x, 1, 61) < 0.7) px(ctx, x, 354, P.ink3); // тень башни
-  // забор внизу
-  fill(ctx, 0, 408, TW_W, 12, P.grass3);
-  for (let x = 2; x < TW_W; x += 6) {
-    fill(ctx, x, 404, 4, 16, P.wood);
-    fill(ctx, x + 3, 404, 1, 16, P.woodDark);
-    px(ctx, x + 1, 403, P.wood); px(ctx, x + 2, 403, P.wood);
+  fill(ctx, 0, 405, TW_W, 15, P.grass3);
+  return c;
+}
+
+export const YARD_EDGE = YARD[1] + YARD[3];
+export function yardFence() {
+  const [c, ctx] = makeCanvas(TW_W, 19);
+  for (const y of [7,14]) {
+    fill(ctx,0,y,TW_W,3,P.woodDark);
+    fill(ctx,0,y,TW_W,1,P.wood);
   }
-  fill(ctx, 0, 409, TW_W, 2, P.woodDark);
+  for (let x=1; x<TW_W; x+=7) {
+    const y=Math.floor(hash(x,2,18)*3);
+    fill(ctx,x,y+2,5,17,P.woodDark);
+    fill(ctx,x,y+2,4,16,P.wood);
+    fill(ctx,x+1,y+1,3,1,P.woodLight);
+    fill(ctx,x,y+2,1,15,P.woodLight);
+    px(ctx,x+2,y,P.woodLight);
+    for (const d of [8,15]) px(ctx,x+2,d,P.ink2);
+  }
   return c;
 }
 

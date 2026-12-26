@@ -87,6 +87,11 @@ export class PolyanaScene extends BaseScene {
     this.add.image(0, 0, 'py_ground').setOrigin(0, 0).setScale(0.5).setDepth(0);
     this.add.image(PADDOCK.x, PADDOCK.y, 'py_fence').setOrigin(0, 1).setDepth(PADDOCK.y);
     this.add.image(PADDOCK.x, PADDOCK.y + PADDOCK.h, 'py_fence').setOrigin(0, 1).setDepth(PADDOCK.y + PADDOCK.h);
+    const {x,y,w,h,gateTop} = PADDOCK;
+    this.add.image(x+w-4,y+h,'py_side').setOrigin(0,1).setDepth(y+h);
+    this.add.image(x,gateTop,'py_upper').setOrigin(0,1).setDepth(gateTop);
+    this.add.image(x,y+h,'py_lower').setOrigin(0,1).setDepth(y+h);
+    this.add.image(x-18,gateTop+10,'py_gate').setOrigin(0,1).setDepth(gateTop+10);
     this.solids = pyWalls();
     for (const p of PY_PROPS) {
       this.sceneryProp(p.x, p.y, p.key);
@@ -822,9 +827,8 @@ export class PolyanaScene extends BaseScene {
   }
 
   private addPickup(id: string, x: number, y: number, key: string): void {
-    const img = this.add.image(x, y, key).setOrigin(0.5, 1).setDepth(y - 1);
+    const img = this.sceneryProp(x,y,key).setDepth(y-1);
     this.pickups.push({ id, x, y, img, glint: this.glint(x + 3, y - 8) });
-    this.groundShadow(img, img.displayWidth*.85, () => y);
   }
 
   private glint(x: number, y: number): Phaser.GameObjects.Image {

@@ -1,7 +1,7 @@
 import { inputHint } from '../ui/touch';
 import { trailTextures } from '../art/trailView';
 import { ensureSketch, revealSpan } from '../art/bridge';
-import { GALLERY, LANDING1, LANDING2 } from '../art/tower';
+import { arena, towerLevel } from '../art/arenas';
 import { chapters, progress } from '../data/journey';
 import { restored } from '../data/bridge';
 import { loadArt } from '../art/loadArt';
@@ -312,7 +312,13 @@ export class BattleScene extends BaseScene {
     this.refreshCards();
     this.refreshCmds();
 
-    this.onKey((a, e) => this.onDown(a, e), (a) => this.held.delete(a));
+    this.onKey((a, e) => {
+      if(this.editorChoice){
+        if(!e.repeat)this.editorChoice(a,e.code);
+        return;
+      }
+      this.onDown(a,e);
+    }, (a) => this.held.delete(a));
     this.game.events.on(Phaser.Core.Events.BLUR, this.clearHeld, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.game.events.off(Phaser.Core.Events.BLUR, this.clearHeld, this);
@@ -320,7 +326,60 @@ export class BattleScene extends BaseScene {
     });
 
     Music.play(this.enemy.music ?? 'battle');
-    void this.run();
+    this.editorChoice=undefined;
+    if(Session.editor)this.editorMenu();
+    else void this.run();
+  }
+
+  private editorChoice?: (a:Action,code:string)=>void;
+
+  // Пока открыт выбор исхода, обычный цикл боя ещё не запущен.
+  private editorMenu(){
+    const panel=this.add.container(0,0).setDepth(60);
+    panel.add(this.add.rectangle(160,149,320,62,hex(P.ink)));
+    panel.add(this.text(160,128,'РЕДАКТОР    /    '+this.enemy.name+'    ·    '+this.enemy.hp+' ОЗ',
+      {size:7,color:P.paper,origin:[.5,.5]}));
+    let selected=0;
+    const choose=(i:number)=>{
+      if(!this.editorChoice||this.leaving)return;
+      this.editorChoice=undefined;
+      panel.destroy();
+      if(i===0){void this.run();return;}
+      this.ended=true;
+      const result=i===1?'spare':'erase';
+      if(result==='spare'){
+        this.mercy=100;
+        this.enemyPose('happy');
+        Sfx.spare();
+      }else{
+        this.enemyHp=0;
+        if(!this.cfg.training && Session.save)growPower(Session.save);
+        this.enemyPose('hurt');
+        Sfx.scatter();
+      }
+      this.drawFoeGauge();
+      this.go(this.cfg.returnTo,{...this.cfg.returnData,result},380);
+    };
+    const buttons=['Обычный бой','Пощадить','Развеять'].map((label,i)=>{
+      const x=58+i*102;
+      const bg=this.add.rectangle(x,149,97,21,hex(P.ink3)).setInteractive({useHandCursor:true})
+        .on('pointerdown',()=>choose(i));
+      panel.add([bg,this.text(x,149,label,{size:8,origin:[.5,.5]})]);
+      return bg;
+    });
+    panel.add(this.text(160,169,inputHint('1   Бой      2   Пощада      3   Развеять      Esc   Редактор','Коснись кнопки для выбора исхода'),
+      {size:6,color:P.paperDark,origin:[.5,.5]}));
+    const highlight=()=>buttons.forEach((b,i)=>b.setStrokeStyle(1,hex(i===selected?P.gold:P.ink3)));
+    highlight();
+    this.editorChoice=(a,code)=>{
+      if(a==='cancel'){this.go('Editor',{});return;}
+      if(/^Digit[123]$/.test(code)){choose(Number(code.at(-1))-1);return;}
+      if(a==='confirm'){choose(selected);return;}
+      if(a==='left'||a==='right'){
+        selected=(selected+(a==='left'?2:1))%3;
+        highlight();
+      }
+    };
   }
 
   private clearHeld(): void { this.held.clear(); }
@@ -332,6 +391,7 @@ export class BattleScene extends BaseScene {
   }
 
   protected get controls(){
+    if(this.editorChoice)return 'editorBattle';
     if(this.beatInput)return 'rhythm';
     if(this.mode==='text')return 'dialog';
     if(this.mode==='cmd' && !this.memberIdx)return 'firstCmd';
@@ -353,17 +413,13 @@ export class BattleScene extends BaseScene {
     // под ногами бойцов должны приходиться на берег, пол или настил.
     const state=Session.save;
     if(id===0){
-      this.add.image(0,0,'op_ground').setOrigin(0).setScale(.5).setX(-320);
+      arena(this,'garden');
+      for(const [x,y] of [[178,99],[192,101],[284,100],[298,98]])this.sceneryProp(x,y,'op_pumpkin').setDepth(3);
     }else if(id===1){
-      this.add.image(0,-5,'treeline','1').setOrigin(0).setDisplaySize(320,114);
-      const rail=this.add.graphics();
-      rail.fillStyle(0x263041).fillRect(0,66,320,3).fillRect(0,78,320,1);
-      rail.fillStyle(0xb7b2a4).fillRect(0,66,320,.7);
-      for(let x=6;x<320;x+=44)rail.fillStyle(0x20293e).fillRect(x,65,3,20);
-      const [x,y,w,h]=this.enemy.id==='vane'?GALLERY:this.enemy.id==='pigeon'?LANDING2:LANDING1;
-      const sx=320/w, sy=36/(h-2);
-      this.add.image(-x*sx,84-y*sy,'tw_ground').setOrigin(0)
-        .setScale(sx/2,sy/2).setCrop(x*2,y*2,w*2,(h-2)*2);
+      const {x,y}=this.cfg.returnData??{};
+      const level=typeof x==='number' && typeof y==='number'
+        ? towerLevel(x,y) : this.enemy.id==='vane'?'gallery':'stairs';
+      arena(this,level);
     }else if(id===2){
       this.add.image(-60,0,'py_ground').setOrigin(0).setDisplaySize(440,235);
       this.add.image(160,96,'py_fence').setOrigin(.5,1).setDisplaySize(154,11);

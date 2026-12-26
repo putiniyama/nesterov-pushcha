@@ -76,6 +76,7 @@ export const P = {
   strawLight: '#f4e09a',
   strawDark: '#b89440',
   wood: '#8a5f3a',
+  woodLight: '#c99559',
   woodDark: '#5b3b24',
   shirt: '#5a6fa8',
   shirtDark: '#3e4f80',

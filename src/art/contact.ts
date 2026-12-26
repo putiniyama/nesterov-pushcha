@@ -4,8 +4,8 @@ import { makeCanvas } from './pixels';
 // Размер на карте, высота опоры в кадре и глубина нижней полосы в пикселях мира.
 // У яблони и цветущего дерева ствол смещён относительно середины кроны.
 const foliage: Record<string, [size: number, base: number, band: number, trunk?: number]> = {
-  op_tree: [60, .92, 3], op_pine: [56, .93, 2], py_appletree: [67, .90, 2, .425],
-  op_bush: [30, .79, 3], pd_blossom: [66, .90, 2, .39], pd_maple: [69, .90, 2],
+  op_tree: [49, .92, 3], op_pine: [46, .93, 2], py_appletree: [67, .90, 2, .425],
+  op_bush: [30, .79, 3], pd_blossom: [46, .90, 2, .39], pd_maple: [48, .90, 2],
   op_log: [36, .79, 6], pd_gazebo: [65, .88, 5], op_rock: [21, .80, 3],
 };
 
@@ -21,8 +21,8 @@ function contactMask(image: Phaser.GameObjects.Image, band: number) {
   const top = base - band * DENSITY;
   const [canvas, ctx] = makeCanvas(w + 4 * DENSITY, (band + 4) * DENSITY);
   // Каждый следующий слой чуть дальше от основания и светлее предыдущего.
-  for (let i = 0; i < 9; i++) {
-    ctx.globalAlpha = .32 * (1 - i / 9);
+  for (let i = 0; i < 7; i++) {
+    ctx.globalAlpha = .41 * (1 - i / 7);
     ctx.drawImage(frame.source.image!, frame.cutX, frame.cutY, frame.cutWidth, frame.cutHeight,
       2 * DENSITY - Math.floor(i / 2), i - top, w, h);
   }
@@ -40,10 +40,17 @@ export function sceneryProp(scene: Phaser.Scene, x: number, y: number, key: stri
     : scene.add.image(x, y, key);
   image.setOrigin(entry?.[3] ?? .5, entry?.[1] ?? 1).setDepth(y);
 
-  const band = entry?.[2] ?? 2;
+  const band = entry?.[2] ?? (key==='tw_nest_broken'?16:key==='tw_branch'?6:2);
   const shade = 'contact_' + key;
   if (!scene.textures.exists(shade)) scene.textures.addCanvas(shade, contactMask(image, band));
-  scene.add.image(x - image.displayWidth * image.originX - 2, y - band, shade)
-    .setOrigin(0).setScale(1 / DENSITY).setDepth(.55);
+  const contact = scene.add.image(x, y, shade).setScale(1 / DENSITY).setDepth(.55);
+  contact.setOrigin((image.displayWidth*image.originX+2)/(image.displayWidth+4),band/(band+4));
+  const sync = () => contact.setPosition(image.x,image.y).setAngle(image.angle)
+    .setVisible(image.visible).setAlpha(image.alpha);
+  scene.events.on('postupdate',sync);
+  image.once('destroy', () => {
+    scene.events.off('postupdate',sync);
+    contact.destroy();
+  });
   return image;
 }

@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 import { BaseScene, Action, PIN_DX, PIN_DY } from './BaseScene';
 import { W, H } from '../config';
 import { P, hex } from '../art/palette';
-import { TW, TW_W, TW_H, FLOORS, GAPS, GapId, Rect, TW_PROPS, BRANCHES, TW_LOOKS, LANDING1, LANDING2, GALLERY } from '../art/tower';
+import { YARD_EDGE, TW, TW_W, TW_H, FLOORS, GAPS, GapId, Rect, TW_PROPS, BRANCHES, TW_LOOKS, LANDING1, LANDING2, GALLERY } from '../art/tower';
 import { TOWER } from '../data/tower';
 import { GUIDE_NAME, GUIDE_LINES } from '../data/story';
 import { DialogBox, Speaker } from '../ui/DialogBox';
@@ -85,6 +85,7 @@ export class TowerScene extends BaseScene {
     this.add.image(0, 0, 'tw_ground').setOrigin(0, 0).setScale(0.5).setDepth(0);
     for (const g of Object.keys(GAPS) as GapId[]) if (hasFlag(s, `tower_${g}`)) this.addSteps(g, false);
     this.rebuildFloors();
+    this.add.image(0, YARD_EDGE + 1, 'yard_fence').setOrigin(0, .5).setDepth(YARD_EDGE + 1);
     this.solids = [];
     for (const p of TW_PROPS) {
       this.sceneryProp(p.x, p.y, p.key);
@@ -92,8 +93,7 @@ export class TowerScene extends BaseScene {
     }
 
     // гнездо и флюгер
-    this.nest = this.add.image(TW.nest.x, TW.nest.y, this.nestKey()).setOrigin(0.5, 1).setDepth(TW.nest.y);
-    this.groundShadow(this.nest, 27);
+    this.nest = this.sceneryProp(TW.nest.x,TW.nest.y,this.nestKey());
     this.solids.push([TW.nest.x - 14, TW.nest.y - 5, 28, 5]);
     this.vane = this.add.sprite(TW.vane.x, TW.vane.y, 'keeper_vane', 'idle').setDisplaySize(38,38).setOrigin(0.5, 1).setDepth(TW.vane.y);
     this.groundShadow(this.vane, 16);
@@ -170,6 +170,11 @@ export class TowerScene extends BaseScene {
     return this.flag('tower_vane_spare') ? 'spare' : this.flag('tower_vane_erase') ? 'erase' : null;
   }
   private branches(): number { return BRANCHES.filter((_, i) => this.flag(`tower_branch${i}`)).length; }
+  private replaceNest(key:string) {
+    this.nest.destroy();
+    this.nest=this.sceneryProp(TW.nest.x,TW.nest.y,key);
+  }
+
   private nestKey(): string {
     if (!this.flag('tower_nest')) return 'tw_nest_broken';
     return this.vaneState() ? 'tw_nest' : 'tw_nest_sketch';
@@ -511,7 +516,7 @@ export class TowerScene extends BaseScene {
       this.save();
       this.refreshBranches();
       Sfx.sketch();
-      this.nest.setTexture('tw_nest_sketch');
+      this.replaceNest('tw_nest_sketch');
       this.sparkles(TW.nest.x, TW.nest.y - 8, 12, P.white);
       this.time.delayedCall(700, () => {
         const after = () => {
@@ -648,7 +653,7 @@ export class TowerScene extends BaseScene {
         else {
           this.vane.stop().setFlipX(true).setFrame('happy');
           Sfx.spare();
-          this.nest.setTexture('tw_nest');
+          this.replaceNest('tw_nest');
           this.sparkles(TW.nest.x, TW.nest.y - 8, 14, P.gold);
           this.sparkles(TW.vane.x, TW.vane.y - 50, 10, P.mercy);
           const seq: [Speaker, string[]][] = [[NARR, TOWER.vaneSpared]];
@@ -661,7 +666,7 @@ export class TowerScene extends BaseScene {
       turn();
     } else {
       this.vane.stop().setFrame('happy').setFlipX(true);
-      this.nest.setTexture('tw_nest');
+      this.replaceNest('tw_nest');
       this.sparkles(TW.nest.x, TW.nest.y - 8, 14, P.gold);
       Sfx.scatter();
       for (let i = 0; i < 18; i++) this.rustFlake(TW.vane.x, TW.vane.y - 50);
@@ -706,9 +711,8 @@ export class TowerScene extends BaseScene {
   }
 
   private addPickup(id: string, x: number, y: number, key: string): void {
-    const img = this.add.image(x, y, key).setOrigin(0.5, 1).setDepth(y - 1);
+    const img = this.sceneryProp(x,y,key).setDepth(y-1);
     this.pickups.push({ id, x, y, img, glint: this.glint(x + 3, y - 8) });
-    this.groundShadow(img, img.displayWidth*.85, () => y);
   }
 
   private glint(x: number, y: number): Phaser.GameObjects.Image {

@@ -14,7 +14,7 @@ export const OP = {
   scarecrow: { x: 652, y: 104 },
   sign: { x: 62, y: 100 },
   exitX: 946, // дальше — тропинка к водонапорной башне
-  exitSign: { x: 912, y: 84 },
+  exitSign: { x: 912, y: 91 },
   garden: { x: 604, y: 80, w: 100, h: 32 },
 };
 
@@ -28,43 +28,36 @@ export interface Prop { key: string; x: number; y: number; solid?: [number, numb
 
 /** Деревья, кусты, пни. solid — размер «пятна», в которое нельзя зайти (ширина, высота у основания). */
 export const PROPS: Prop[] = [
-  // большие деревья по краям поляны
-  { key: 'op_tree', x: 120, y: 74, solid: [8, 5] },
-  { key: 'op_pine', x: 196, y: 74, solid: [6, 4] },
-  { key: 'op_tree', x: 300, y: 74, solid: [8, 5] },
-  { key: 'op_tree', x: 470, y: 74, solid: [8, 5] },
-  { key: 'op_pine', x: 520, y: 74, solid: [6, 4] },
-  { key: 'op_tree', x: 760, y: 74, solid: [8, 5] },
-  { key: 'op_pine', x: 840, y: 74, solid: [6, 4] },
-  { key: 'op_tree', x: 236, y: 172, solid: [8, 5] },
-  { key: 'op_pine', x: 410, y: 176, solid: [6, 4] },
-  { key: 'op_tree', x: 560, y: 174, solid: [8, 5] },
-  { key: 'op_tree', x: 812, y: 176, solid: [8, 5] },
+  // Кроны остаются у ближней кромки. Вдали уже есть отдельная полоса леса.
+  { key: 'op_pine', x: 116, y: 173, solid: [9, 5] },
+  { key: 'op_tree', x: 236, y: 174, solid: [12, 5] },
+  { key: 'op_pine', x: 410, y: 174, solid: [9, 5] },
+  { key: 'op_tree', x: 578, y: 174, solid: [12, 5] },
+  { key: 'op_tree', x: 812, y: 174, solid: [12, 5] },
   // мелочь
-  { key: 'op_bush', x: 100, y: 150, solid: [22, 6] },
+  { key: 'op_bush', x: 160, y: 91, solid: [22, 6] },
   { key: 'op_bush', x: 330, y: 150, solid: [22, 6] },
   { key: 'op_bush', x: 700, y: 158, solid: [22, 6] },
-  { key: 'op_bush', x: 880, y: 140, solid: [22, 6] },
+  { key: 'op_bush', x: 850, y: 140, solid: [22, 6] },
   { key: 'op_stump', x: 180, y: 140, solid: [8, 3] },
   { key: 'op_stump', x: 520, y: 140, solid: [8, 3] },
   { key: 'op_rock', x: 270, y: 90, solid: [18, 6] },
   { key: 'op_rock', x: 760, y: 138, solid: [18, 6] },
-  { key: 'op_log', x: 400, y: 88, solid: [31, 7] },
+  { key: 'op_log', x: 400, y: 94, solid: [31, 7] },
   { key: 'op_sign', x: OP.sign.x, y: OP.sign.y, solid: [4, 3] },
   { key: 'op_signpost', x: OP.exitSign.x, y: OP.exitSign.y, solid: [4, 3] },
   // тыквы на огороде
   { key: 'op_pumpkin', x: 616, y: 92, solid: [8, 4] },
-  { key: 'op_pumpkin', x: 690, y: 96, solid: [8, 4] },
+  { key: 'op_pumpkin', x: 690, y: 92, solid: [8, 4] },
   { key: 'op_pumpkin', x: 624, y: 106, solid: [8, 4] },
   { key: 'op_pumpkin', x: 684, y: 106, solid: [8, 4] },
 ];
 
-/** Прямоугольники, куда нельзя зайти: кромка леса, кусты по краю, сужение у выхода. */
+/** Прямоугольники, куда нельзя зайти: кромка леса, огород, сужение у выхода. */
 export function walls(): [number, number, number, number][] {
   const r: [number, number, number, number][] = [
     [-20, 0, 20, OP_H], // левый край
     [0, 0, OP_W, 68], // лес сверху
-    [0, 166, OP_W, 20], // кусты снизу
     [880, 0, 100, 76], // лес смыкается у тропинки
     [880, 118, 100, 70],
     [OP.garden.x, OP.garden.y - 2, OP.garden.w, 2],
@@ -104,12 +97,12 @@ export function drawOpushka(): HTMLCanvasElement {
 
   // огород вокруг пугала: вскопанные грядки
   const gd = OP.garden;
-  fill(ctx, gd.x, gd.y, gd.w, gd.h, P.dirtDark);
+  fill(ctx, gd.x, gd.y, gd.w, gd.h, '#643626');
   for (let y = gd.y + 2; y < gd.y + gd.h; y += 5) {
-    fill(ctx, gd.x + 2, y, gd.w - 4, 2, P.dirt);
+    fill(ctx, gd.x + 2, y, gd.w - 4, 2, '#ac673c');
     for (let x = gd.x + 5; x < gd.x + gd.w - 4; x += 7) { px(ctx, x, y - 1, P.grass2); px(ctx, x + 1, y - 2, P.grass); }
   }
-  for (let x = gd.x; x < gd.x + gd.w; x += 4) { px(ctx, x, gd.y - 1, P.wood); px(ctx, x, gd.y + gd.h, P.wood); } // плетень
+
 
   // тропинка
   for (let x = 0; x < OP_W; x++) {
@@ -177,12 +170,6 @@ export function drawOpushka(): HTMLCanvasElement {
     }
   }
   ctx.restore();
-  // кусты по нижнему краю
-  for (let x = -4; x < OP_W + 6; x += 8) {
-    disc(ctx, x + Math.floor(hash(x, 2, 18) * 4), 174, 7, P.forest);
-    disc(ctx, x + 3, 178, 6, P.forest3);
-    px(ctx, x + 2, 168, P.grass2);
-  }
   return c;
 }
 

@@ -2,14 +2,13 @@ import { HEROES } from '../data/story';
 import { loadArt } from '../art/loadArt';
 import { storkPoses } from '../art/stork';
 import { dial, scrim } from '../art/storybook';
-import { completeLocation, completeEncounter, newGame, newMeta } from '../state/GameState';
+import { chapterState, opponents } from '../state/editor';
 import { ENEMIES } from '../data/battles';
 import { beast } from '../art/beasts';
 import { isShadow } from '../data/shadows';
 import { enemyGrid, residentGrid } from '../art/enemyFrames';
 import { edge, enemyFrames, heroFrames, type Frame } from '../art/spriteInk';
 import { nikaBattle, storkBattle } from '../art/partyFrames';
-import { chapters, keepers } from '../data/journey';
 import Phaser from 'phaser';
 import { PixelGrid } from '../art/pixels';
 import { detailTerrain } from '../art/detailTerrain';
@@ -19,11 +18,11 @@ import { drawTitleBg, drawFogStrip } from '../art/scenes';
 import { drawMapColor } from '../art/map';
 import { P } from '../art/palette';
 import { sparkGrid, strawBullet, seedBullet, hatBullet, sparkle, exclaim, itemIcon, hayPile } from '../art/battle';
-import { drawOpushka, treeGrid, pineGrid, bushGrid, stumpGrid, rockGrid, logGrid, signGrid, signpostGrid, pumpkinGrid, butterflyGrid } from '../art/opushka';
+import { OP, drawOpushka, treeGrid, pineGrid, bushGrid, stumpGrid, rockGrid, logGrid, signGrid, signpostGrid, pumpkinGrid, butterflyGrid } from '../art/opushka';
 import { rustBullet, arrowBullet, dustBullet, featherBullet, puffBullet, flakeBullet, crumbBullet, beakBullet, birdBullet } from '../art/enemies';
-import { drawTower, drawStepsCanvas, GAPS, nestGrid, branchGrid, oilGrid, toolboxGrid, benchGrid, lampGrid } from '../art/tower';
+import { drawTower, yardFence, drawStepsCanvas, GAPS, nestGrid, branchGrid, oilGrid, toolboxGrid, benchGrid, lampGrid } from '../art/tower';
 import {
-  PY, drawPolyana, fenceCanvas, PADDOCK, horseGrid, COATS, SKETCH,
+  PY, drawPolyana, gateCanvas, paddockSide, fenceCanvas, PADDOCK, horseGrid, COATS, SKETCH,
   traceGrid, appleTreeGrid, appleGrid, troughGrid, railGrid, hayGrid,
   blotBullet, dropBullet, stirrupBullet, reinBullet, hoofBullet, leapBullet, herdBullet, fenceBullet, coltGrid,
 } from '../art/polyana';
@@ -106,7 +105,9 @@ export class BootScene extends Phaser.Scene {
     this.textures.addCanvas('op_ground', this.landscape(drawOpushka(),0));
     const op: [string, () => PixelGrid][] = [['op_tree', treeGrid], ['op_pine', pineGrid], ['op_bush', bushGrid], ['op_stump', stumpGrid], ['op_rock', rockGrid], ['op_log', logGrid], ['op_sign', signGrid], ['op_signpost', signpostGrid], ['op_pumpkin', pumpkinGrid]];
     for (const [k, f] of op) this.single(k, f());
+    this.textures.addCanvas('garden_rail', fenceCanvas(OP.garden.w));
     // Водонапорная башня
+    this.textures.addCanvas('yard_fence', yardFence());
     this.textures.addCanvas('tw_ground', this.landscape(drawTower(),1));
     for (const [k, r] of Object.entries(GAPS)) this.textures.addCanvas(`tw_${k}`, drawStepsCanvas(r[2], r[3]));
     const tw: [string, () => PixelGrid][] = [['tw_bench', benchGrid], ['tw_toolbox', toolboxGrid], ['tw_lamp', lampGrid], ['tw_branch', branchGrid], ['tw_oil', oilGrid], ['tw_nest', () => nestGrid('color')], ['tw_nest_sketch', () => nestGrid('sketch')], ['tw_nest_broken', () => nestGrid('broken')]];
@@ -114,6 +115,11 @@ export class BootScene extends Phaser.Scene {
 
     // Ясная Поляна
     this.textures.addCanvas('py_ground', this.landscape(drawPolyana(),2));
+    const {y, h, gateTop, gateBot} = PADDOCK;
+    this.textures.addCanvas('py_gate', gateCanvas());
+    this.textures.addCanvas('py_upper', paddockSide(gateTop-y+4));
+    this.textures.addCanvas('py_lower', paddockSide(y+h-gateBot));
+    this.textures.addCanvas('py_side', paddockSide(h+4));
     this.textures.addCanvas('py_fence', fenceCanvas(PADDOCK.w));
     this.single('py_horse_sketch', horseGrid(SKETCH));
     COATS.forEach((c, i) => this.single(`py_horse${i}`, horseGrid(c)));
@@ -157,26 +163,11 @@ export class BootScene extends Phaser.Scene {
 
     // ?scene=Map в адресе — сразу открыть нужную сцену (для разработки)
     if (previewChapter) {
-      const s = Session.save = newGame('nika',newMeta());
-      s.current=previewChapter-1;
-      for(let i=0;i<s.current;i++){
-        completeLocation(s,i,i===0?'calm':'spare');
-        if(i>0){completeEncounter(s,'spare');completeEncounter(s,'spare');}
-      }
-      if(s.current>=3) s.guide={present:false,gone:'farewell',seen:['hello','after1','after2','farewell']};
-      if(s.current>=5) s.items.push('ticket');
-      if(s.current>=6) s.flags.push('gift_case');
-      if(s.current>=7) s.flags.push('gift_deer');
-      if(import.meta.env.DEV && new URLSearchParams(location.search).get('boss')==='1'){
-        const enemy=['scarecrow','vane','stallion','letter','rail',...keepers][s.current];
-        if(s.current===1)s.flags.push('tower_compass','tower_oil');
-        if(s.current===2)s.flags.push('polyana_name','polyana_apple');
-        if(s.current===3)s.flags.push('ponds_poem');
-        if(s.current===4)s.flags.push('bridge_span0','bridge_span1','bridge_span2');
-        if(s.current>=5)for(let i=0;i<chapters[s.current-5].count;i++)s.flags.push('page_'+s.current+'_'+i);
-        if(s.current>=2)s.items.push('feather');
-        if(s.current>=3)s.items.push('horseshoe');
-        if(s.current>=4)s.items.push('stamp');
+      const id=previewChapter-1;
+      const enemy=import.meta.env.DEV && new URLSearchParams(location.search).get('boss')==='1'
+        ? opponents[id].at(-1) : undefined;
+      const s=Session.save=chapterState(id,'nika',enemy);
+      if(enemy){
         this.scene.start('Battle',{enemy,training:s.current===0,returnTo:'Title',returnData:{id:s.current}});
         return;
       }
@@ -197,9 +188,9 @@ export class BootScene extends Phaser.Scene {
     const layer=document.createElement('canvas');
     layer.width=w;layer.height=h;
     const ctx=layer.getContext('2d')!;
-    const band=[156,336,196,214][id];
+    const band=[140,244,196,214][id];
     const width=id===0?w/3:w;
-    const y=id===1?370:0;
+    const y=id===1?704-band:0;
     for(let i=0;i<(id===0?3:1);i++){
       ctx.save();
       ctx.translate(i*width+(i%2?width:0),y);
@@ -209,12 +200,20 @@ export class BootScene extends Phaser.Scene {
     }
     ctx.globalCompositeOperation='destination-in';
     const blend=ctx.createLinearGradient(0,y,0,y+band);
-    if(id===1)blend.addColorStop(0,'transparent');
-    blend.addColorStop(id===0 ? .65 : id===1 ? .25 : .91,'white');
+    if(id===1){
+      for(let i=0;i<20;i++){
+        const t=i/20;
+        blend.addColorStop(.6*t,'rgba(0,0,0,'+t*t*(3-2*t)+')');
+      }
+    }
+    blend.addColorStop(id===0 ? .65 : id===1 ? .6 : .91,'white');
     blend.addColorStop(1,id===1?'white':'transparent');
     ctx.fillStyle=blend;
     ctx.fillRect(0,0,w,h);
-    if(id===1)ctx.clearRect(336,0,288,h);
+    if(id===1){
+      ctx.clearRect(340,0,280,h);
+      for(const top of [145,245,336])ctx.clearRect(336,top*2,288,top===336?36:8);
+    }
     out.drawImage(layer,0,0);
     if(id===2){
       // Табличка на фасаде у левых ворот конюшни.

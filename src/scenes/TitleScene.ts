@@ -24,6 +24,11 @@ export class TitleScene extends BaseScene {
   preload() { loadArt(this, 'frontispiece'); }
 
   create(): void {
+    if(Session.editor){
+      Session.editor=undefined;
+      Session.meta=Storage.loadMeta();
+      Session.save=Storage.loadSave();
+    }
     this.setup(P.night);
     this.sel=0;
     this.slots=new SlotMenu(this);
@@ -72,7 +77,7 @@ export class TitleScene extends BaseScene {
       const begin = () => { Session.save = null; this.begin('Intro'); };
       if (!save) { begin(); return; }
       this.confirm.show(['Отмена', 'Начать заново'], i => { if (i) begin(); }, 203,
-        'Новая игра заменит автосохранение. Слоты останутся.');
+        '«Это я» заменит запись. Редактор её сохранит.');
     } });
     this.menuTexts=this.menu.map((m,i)=>{
       const t=this.text(19,112+i*14,m.label,{size:10,shadow:P.ink});

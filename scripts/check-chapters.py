@@ -64,10 +64,12 @@ with sync_playwright() as p:
             while(bottom && column[bottom*4-1]<128)bottom--;
             const x=log.x+(u-log.originX)*log.displayWidth;
             const y=log.y+(bottom/source.height-log.originY)*log.displayHeight;
-            const alpha=dy=>mask.getImageData(Math.floor((x-shadow.x)/shadow.scaleX),
-              Math.floor((y+dy-shadow.y)/shadow.scaleY),1,1).data[3];
+            const alpha=dy=>mask.getImageData(Math.floor((x-shadow.x)/shadow.scaleX+shadow.displayOriginX),
+              Math.floor((y+dy-shadow.y)/shadow.scaleY+shadow.displayOriginY),1,1).data[3];
             expect(alpha(.35)>80 && alpha(3)===0,'log contact '+u);
           }
+          for(let x=5;x<=90;x+=3)for(let y=130;y<=178;y+=2)
+            expect(c.canStand(x,y),'bottom left '+x+','+y);
           const {x,y}=c.nika;
           c.nika.setPosition(654,116);
           c.tryMove(0,-2);
@@ -93,7 +95,15 @@ with sync_playwright() as p:
             [[320,70],[528,86],[320,117],[320,222],[250,144],[468,172],[239,158]],
             [[400,85],[280,80],[110,196],[452,206],[110,158],[280,198]]];
           for(const [x,y] of blocked[id])expect(!c.canStand(x,y),'walkable obstacle '+x+','+y);
-          if(id===2)expect(c.canStand(250,176),'gate closed');
+          const prop=key=>c.children.list.find(o=>o.texture?.key===key);
+          if(id===1){
+            expect(prop('yard_fence').depth>402 && c.canStand(170,402) && !c.canStand(170,403),'yard fence');
+            expect(prop('contact_tw_nest_broken').depth<c.nest.depth,'broken nest');
+          }
+          if(id===2){
+            expect(c.canStand(250,176),'gate closed');
+            for(const key of ['py_side','py_upper','py_lower','py_gate'])expect(prop(key)?.depth>1,key);
+          }
           let feet=flood();
           if(id===1){
             for(const gap of ['gap1','gap2']){

@@ -18,7 +18,7 @@ export type Rect = [number, number, number, number];
 export const PY = {
   start: { x: 22, y: 186 },
   gadfly: { x: 214, y: 264 },
-  saddle: { x: 218, y: 116 },
+  saddle: { x: 217, y: 133 },
   stallion: { x: 588, y: 160 },
   apple: { x: 114, y: 250 },
   trough: { x: 196, y: 214 },
@@ -57,9 +57,9 @@ export const PY_PROPS: PProp[] = [
   { key: 'py_rail', x: PY.saddle.x, y: PY.saddle.y + 2, solid: [30, 3] },
   { key: 'py_hay', x: PY.hay.x, y: PY.hay.y, solid: [26, 5] },
   { key: 'op_sign', x: 40, y: 208, solid: [4, 3] },
-  { key: 'op_bush', x: 262, y: 298, solid: [23, 12] },
-  { key: 'op_bush', x: 486, y: 298, solid: [23, 12] },
-  { key: 'op_bush', x: 612, y: 296, solid: [23, 12] },
+  { key: 'op_bush', x: 262, y: 284, solid: [23, 12] },
+  { key: 'op_bush', x: 508, y: 284, solid: [23, 12] },
+  { key: 'op_bush', x: 612, y: 284, solid: [23, 12] },
   { key: 'op_stump', x: 470, y: 270, solid: [8, 3] },
   { key: 'op_rock', x: 30, y: 274, solid: [18, 6] },
 ];
@@ -327,6 +327,34 @@ export function fenceCanvas(w: number): HTMLCanvasElement {
   return c;
 }
 
+/** Боковой пролёт с торцами столбов, вид сверху. */
+export function paddockSide(height: number) {
+  const [c, ctx] = makeCanvas(4, height);
+  fill(ctx, 0, 0, 4, height, P.woodDark);
+  fill(ctx, 1, 0, 2, height, P.wood);
+  for (let y=0; y<height; y+=12) {
+    fill(ctx, 0, y, 4, 4, P.woodDark);
+    fill(ctx, 0, y, 3, 2, P.woodLight);
+  }
+  return c;
+}
+
+export function gateCanvas() {
+  const [c, ctx] = makeCanvas(20, 15);
+  for (let x=0; x<20; x++) {
+    const y=Math.floor((19-x)/4);
+    for (const v of [y,y+6,9-Math.floor(x*.45)]) {
+      fill(ctx,x,v,1,3,P.woodDark);
+      px(ctx,x,v,P.woodLight);
+    }
+  }
+  for (const x of [0,17]) {
+    fill(ctx,x,x?0:4,3,11,P.woodDark);
+    fill(ctx,x,x?0:4,2,10,P.wood);
+  }
+  return c;
+}
+
 // ---------- фон ----------
 
 export function drawPolyana(): HTMLCanvasElement {
@@ -364,16 +392,6 @@ export function drawPolyana(): HTMLCanvasElement {
     for (let y = Math.round(cy - 5); y <= Math.round(cy + 5); y++) if (hash(x, y, 90) > 0.2) px(ctx, x, y, y === Math.round(cy - 5) ? P.dirtDark : P.dirt);
   }
   for (let y = PY.door.y; y < 187; y++) for (let x = PY.door.x-6; x < PY.door.x+7; x++) if (hash(x, y, 91) > 0.25) px(ctx, x, y, P.dirt);
-
-  // левая и правая стенки загона — сразу на фоне (горизонтальные — отдельными картинками)
-  for (const vx of [pd.x, pd.x + pd.w - 4])
-    for (let y = pd.y - 4; y < pd.y + pd.h; y++) {
-      if (vx === pd.x && y > pd.gateTop && y < pd.gateBot) continue;
-      fill(ctx, vx, y, 3, 1, (y - pd.y) % 12 < 3 ? P.woodDark : P.wood);
-      px(ctx, vx + 3, y, P.meadowDark);
-    }
-  // открытая калитка
-  for (let i = 0; i < 18; i++) { fill(ctx, pd.x - i, pd.gateTop + 2 + Math.round(i * 0.3), 1, 3, P.wood); px(ctx, pd.x - i, pd.gateTop + 8 + Math.round(i * 0.3), P.woodDark); }
 
   // цветы — серые, кроме редких
   for (let i = 0; i < 160; i++) {

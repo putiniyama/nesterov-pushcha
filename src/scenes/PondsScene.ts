@@ -542,11 +542,10 @@ export class PondsScene extends BaseScene {
   }
 
   private addPickup(id: string, x: number, y: number, key: string): void {
-    const img = this.add.image(x, y, key).setOrigin(0.5, 1).setDepth(y - 1);
+    const img = this.sceneryProp(x,y,key).setDepth(y-1);
     // обрывки шевелит ветер
     this.tweens.add({ targets: img, angle: { from: -8, to: 8 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.pickups.push({ id, x, y, img, glint: this.glint(x + 3, y - 8) });
-    this.groundShadow(img, img.displayWidth*.85, () => y);
   }
 
   private glint(x: number, y: number): Phaser.GameObjects.Image {

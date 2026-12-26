@@ -4,7 +4,7 @@ import { roleOpen } from '../state/GameState';
 import { Session } from '../state/storage';
 import Phaser from 'phaser';
 import { BaseScene, Action, drawPanel } from './BaseScene';
-import { W, H } from '../config';
+import { W } from '../config';
 import { P, hex } from '../art/palette';
 import { HEROES, QUESTION } from '../data/story';
 import { Sfx } from '../ui/sfx';
@@ -25,6 +25,8 @@ interface Card {
 /** Кадр 4: четыре карточки героев. */
 export class SelectScene extends BaseScene {
   private sel = 0;
+  private editorFocus = false;
+  private editorTab!: Phaser.GameObjects.Rectangle;
   private cards: Card[] = [];
   private note!: Phaser.GameObjects.Text;
 
@@ -32,6 +34,7 @@ export class SelectScene extends BaseScene {
 
   init(data: { sel?: number }): void {
     this.sel = data?.sel ?? 0;
+    this.editorFocus = false;
   }
 
   preload() {
@@ -90,13 +93,15 @@ export class SelectScene extends BaseScene {
       const box = this.add.container(x, y0, kids);
       const z = this.add.zone(x, y0, CARD_W, CARD_H).setOrigin(0).setInteractive({ useHandCursor: true });
       z.on('pointerover', () => {
-        if (this.leaving || this.sel === i) return;
+        if (this.leaving || (!this.editorFocus && this.sel === i)) return;
+        this.editorFocus = false;
         this.sel = i;
         Sfx.move();
         this.refresh();
       });
       z.on('pointerdown', () => {
         if (this.leaving) return;
+        this.editorFocus = false;
         this.sel = i;
         this.refresh();
         this.handle('confirm');
@@ -104,15 +109,28 @@ export class SelectScene extends BaseScene {
       return { box, frame, portrait, sprite, baseX: x, baseY: y0 };
     });
 
-    this.note = this.text(W / 2, 144, '', { size: 6, color: P.fogLight, origin: [0.5, 0], shadow: P.ink });
-    this.text(W / 2, H - 8, inputHint('← → выбрать    ПРОБЕЛ — подтвердить','Коснись варианта или нажми «Выбрать»'), { size: 6, color: P.paperDark, origin: [0.5, 0] });
+    this.note = this.text(W / 2, 136, '', { size: 6, color: P.fogLight, origin: [0.5, 0], shadow: P.ink });
+    this.text(W / 2, 145, inputHint('← →   роль       ↓   редактор       Пробел   выбрать','Коснись карточки или открой редактор'), {size:6,color:P.paperDark,origin:[.5,0]});
+    this.editorTab=this.add.rectangle(W/2,165,total,18,hex(P.ink3))
+      .setStrokeStyle(.6,hex(P.paperDark)).setInteractive({useHandCursor:true})
+      .on('pointerdown',()=>this.openEditor());
+    this.text(W/2,165,'Режим редактора',{size:8,color:P.white,origin:[.5,.5],shadow:P.ink});
     this.refresh();
     this.onKey((a, e) => this.handle(a, e));
   }
 
+  private openEditor() {
+    if(this.leaving)return;
+    Sfx.confirm();
+    Session.editor={id:0,role:this.sel,level:1};
+    this.go('Editor');
+  }
+
   private refresh(): void {
+    this.editorTab.setFillStyle(hex(this.editorFocus?P.pencil:P.ink3))
+      .setStrokeStyle(this.editorFocus?1:.6,hex(this.editorFocus?P.gold:P.paperDark));
     this.cards.forEach((c, i) => {
-      const on = i === this.sel;
+      const on = !this.editorFocus && i === this.sel;
       const h = HEROES[i];
       drawPanel(c.frame, 0, 0, CARD_W, CARD_H, on ? P.ink2 : P.ink, on ? (h.open ? P.gold : P.fogLight) : P.ink3, 1);
       this.tweens.killTweensOf(c.box);
@@ -127,15 +145,22 @@ export class SelectScene extends BaseScene {
       }
     });
     const h = HEROES[this.sel];
-    this.note.setText(h.open ? h.ability : unlock[this.sel]);
+    this.note.setText(this.editorFocus ? 'Все главы и бои. Сохранения не изменятся.' : h.open ? h.ability : unlock[this.sel]);
   }
 
   private handle(a: Action, e?: KeyboardEvent): void {
+    if(a==='down'||a==='up'||(a==='cancel'&&this.editorFocus)){
+      this.editorFocus=a==='down';
+      this.refresh();
+      return;
+    }
     if (a === 'left' || a === 'right') {
+      this.editorFocus=false;
       this.sel = (this.sel + (a === 'left' ? -1 : 1) + HEROES.length) % HEROES.length;
       Sfx.move();
       this.refresh();
     } else if (a === 'confirm' && !e?.repeat) {
+      if(this.editorFocus){ this.openEditor(); return; }
       const h = HEROES[this.sel];
       if (!h.open) {
         Sfx.deny();

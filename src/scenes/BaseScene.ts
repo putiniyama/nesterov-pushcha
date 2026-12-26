@@ -63,6 +63,11 @@ export abstract class BaseScene extends Phaser.Scene {
     cam.centerOn(W / 2, H / 2);
     cam.setBackgroundColor(bg);
     cam.fadeIn(280, 0, 0, 0);
+    if(Session.editor && this.sys.settings.key!=='Editor'){
+      const button=this.pinToScreen(this.add.rectangle(176,11,49,15,0x192e45,.95).setDepth(200));
+      button.setInteractive({useHandCursor:true}).on('pointerdown',()=>this.go('Editor',{},120));
+      this.pinToScreen(this.text(176,11,'Редактор',{size:7,color:P.gold,origin:[.5,.5]}).setDepth(201));
+    }
   }
 
   protected ambience(place:string){
@@ -136,6 +141,10 @@ export abstract class BaseScene extends Phaser.Scene {
     const down = (e: KeyboardEvent) => {
       unlockAudio();
       if (this.leaving || e.altKey || e.metaKey) return;
+      if(Session.editor && e.code==='F2' && this.sys.settings.key!=='Editor'){
+        this.go('Editor',{},120);
+        return;
+      }
       const action=KEYMAP[e.code] ?? 'other';
       if (e.ctrlKey && action==='other') return;
       // Удержание кнопки не должно пролистывать диалоги и подтверждать следующий выбор.
@@ -161,6 +170,7 @@ export abstract class BaseScene extends Phaser.Scene {
   /** Плавный переход в другую сцену. */
   protected go(key: string, data?: object, ms = 300): void {
     if (this.leaving) return;
+    if(Session.editor && (key==='Map'||key==='Title')) { key='Editor'; data={}; }
     this.leaving = true;
     const cam = this.cameras.main;
     cam.fadeOut(ms, 0, 0, 0);

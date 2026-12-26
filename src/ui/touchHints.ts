@@ -1,5 +1,6 @@
 /** Команды, которые сейчас принимает игра. Строка без действия скрывает кнопку. */
 const prompts: Record<string, [stick: string, confirm: string, back?: string, note?: string]> = {
+  Editor: ['Выбор','Открыть','Назад'], editorBattle: ['Выбор','Принять','Назад'],
   Title: ['Выбор','Начать'],
   Intro: ['', 'Дальше', 'Пропуск'],
   Question: ['', 'Дальше'], LocationIntro: ['', 'Войти'], Ending: ['', 'Дальше'],

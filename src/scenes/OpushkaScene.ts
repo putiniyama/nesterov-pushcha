@@ -59,6 +59,10 @@ export class OpushkaScene extends BaseScene {
 
     // мир
     this.add.image(0, 0, 'op_ground').setOrigin(0, 0).setScale(0.5).setDepth(0);
+    const garden = OP.garden;
+    for (const y of [garden.y, garden.y+garden.h+1]) {
+      this.add.image(garden.x,y,'garden_rail').setOrigin(0,1).setScale(1,.42).setDepth(y);
+    }
     this.props = [];
     for (const p of PROPS) {
       this.sceneryProp(p.x, p.y, p.key);
