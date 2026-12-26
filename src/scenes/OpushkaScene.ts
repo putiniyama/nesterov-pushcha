@@ -1,7 +1,7 @@
 import { sketches } from '../data/drawing';
 import Phaser from 'phaser';
 import { BaseScene, Action } from './BaseScene';
-import { P, hex } from '../art/palette';
+import { P } from '../art/palette';
 import { OP, OP_W, OP_H, PROPS, walls } from '../art/opushka';
 import { OPUSHKA } from '../data/opushka';
 import { GUIDE_NAME } from '../data/story';
@@ -65,23 +65,25 @@ export class OpushkaScene extends BaseScene {
       this.props.push({ key: p.key, x: p.x, y: p.y });
     }
     const sc = OP.scarecrow;
-    this.add.ellipse(sc.x, sc.y, 20, 4, hex(P.dirtDark), 0.7).setDepth(1);
     const spared = hasFlag(this.s, 'opushka_spared');
     const erased = hasFlag(this.s, 'opushka_erased');
     this.scare = this.add.sprite(sc.x, sc.y, 'boss_scarecrow', spared ? 'happy' : 'idle').setDisplaySize(47,47).setOrigin(0.5, 1).setDepth(sc.y);
+    this.groundShadow(this.scare, erased ? 22 : 12);
     if (erased) this.scare.setTexture('hay_pile').setScale(1); // от пугала осталась кучка соломы со шляпой
     else if(!spared)this.scare.play('boss_scarecrow-rest');
     this.butterflies();
 
     // герои
     const back = this.result !== undefined;
-    const start = back ? { x: sc.x - 30, y: sc.y + 10 } : OP.start;
+    const start = back ? { x: sc.x - 30, y: sc.y + 16 } : OP.start;
     this.dir = 'right';
     this.nika = this.add.sprite(start.x, start.y, this.heroTexture, 'right0').setOrigin(0.5, 1).setDepth(start.y);
+    this.groundShadow(this.nika, 12);
     if (this.s.guide.present) {
       const birdY=start.x<34?start.y-12:start.y - 2;
       this.stork = this.add.sprite(Math.max(12,start.x-21),birdY,'stork','idle')
         .setOrigin(.5,1).setFlipX(true).setDepth(birdY).play('stork-idle');
+      this.groundShadow(this.stork, 11);
     }
 
     // камера едет за Никой
@@ -176,14 +178,16 @@ export class OpushkaScene extends BaseScene {
     this.nika.setFrame(`${this.dir}0`);
   }
 
-  private tryMove(dx: number, dy: number): void {
-    if (!dx && !dy) return;
-    const nx = this.nika.x + dx, ny = this.nika.y + dy;
+  private canStand(nx: number, ny: number): boolean {
     // «ноги» Ники — небольшой прямоугольник
     const fx = nx - 4, fy = ny - 3, fw = 8, fh = 3;
-    for (const [x, y, w, h] of this.solid) if (fx < x + w && fx + fw > x && fy < y + h && fy + fh > y) return;
-    if (ny > OP_H - 2) return;
-    this.nika.setPosition(nx, ny);
+    for (const [x, y, w, h] of this.solid) if (fx < x + w && fx + fw > x && fy < y + h && fy + fh > y) return false;
+    return ny <= OP_H - 2;
+  }
+
+  private tryMove(dx: number, dy: number): void {
+    const nx = this.nika.x + dx, ny = this.nika.y + dy;
+    if (this.canStand(nx,ny)) this.nika.setPosition(nx, ny);
   }
 
   /** Тимофей держит дистанцию, чтобы клюв не перекрывал Нику. */
@@ -199,11 +203,11 @@ export class OpushkaScene extends BaseScene {
     if (!target || (acc < 21 && this.trail.length < 180)) return;
     const d = Math.hypot(target.x - s.x, target.y - s.y);
     if (d < 0.5) { s.play('stork-idle', true); return; }
-    s.play('stork-walk', true);
     const step = Math.min(d, SPEED * 1.05 * dt);
     const vx = ((target.x - s.x) / d) * step;
     s.x += vx;
     s.y += ((target.y - s.y) / d) * step;
+    s.play(this.canStand(s.x,s.y) ? 'stork-walk' : 'stork-fly', true);
     if (Math.abs(vx) > 0.05) s.setFlipX(vx > 0);
     s.setDepth(s.y - 1);
   }

@@ -21,21 +21,27 @@ with sync_playwright() as p:
     wait('Title')
     t.evaluate('window.scene=()=>game.scene.getScenes(true)[0]')
     def tap(code):
-        t.locator('#touch-pad [data-code="'+code+'"]').tap()
+        t.locator('#touch-pad [data-code="'+code+'"]:visible').tap()
     def check_bounds():
         assert t.evaluate("""()=>{
-          const controls=[...document.querySelectorAll('#touch-dpad,#touch-pad button')];
-          return controls.length===5 && controls.every(b=>{
+          const controls=[...document.querySelectorAll('#touch-dpad,#touch-pad button')].filter(b=>b.offsetWidth);
+          const game=document.querySelector('#game canvas').getBoundingClientRect();
+          return controls.length>0 && controls.every(b=>{
             const r=b.getBoundingClientRect();
-            return r.x>=0&&r.y>=0&&r.width>=32&&r.height>=32&&r.right<=innerWidth&&r.bottom<=innerHeight&&
+            return r.x>=0&&r.y>=0&&r.width>=44&&r.height>=44&&r.right<=innerWidth&&r.bottom<=innerHeight&&
+              (r.right<=game.left+1||r.left>=game.right-1||r.bottom<=game.top+1||r.top>=game.bottom-1)&&
               b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
           })
         }""")
+    t.wait_for_timeout(650)
+    capture('title')
     check_bounds()
     tap('Space')
     wait('Intro')
     t.wait_for_timeout(600)
     capture('portrait')
+    check_bounds()
+    assert t.evaluate("()=>{const r=game.canvas.getBoundingClientRect(); return Math.max(r.width,r.height)>Math.max(innerWidth,innerHeight)*.65}")
     t.keyboard.down('Escape')
     t.wait_for_function('()=>scene().escAt>0')
     t.evaluate("game.events.emit('blur')")
@@ -71,7 +77,13 @@ with sync_playwright() as p:
         if not t.evaluate('scene().dialog.active'):break
         tap('Space')
     t.wait_for_function('()=>!scene().busy')
+    t.wait_for_timeout(300)
+    check_bounds()
     capture('map')
+    tap('KeyJ')
+    wait('Journal')
+    tap('Escape')
+    wait('Map')
     tap('KeyB')
     wait('Album')
     tap('Escape')
@@ -82,7 +94,44 @@ with sync_playwright() as p:
     wait('Opushka')
     t.wait_for_function('()=>scene().dialog.active')
     capture('opushka')
-    print('Touch, rotation, keyboard, new game, album, location OK',flush=True)
+    for _ in range(16):
+        if not t.evaluate('scene().dialog.active'):break
+        tap('Space')
+    t.wait_for_timeout(450)
+    capture('walk')
+    check_bounds()
+    cdp=t.context.new_cdp_session(t)
+    def touch(event,*points):
+        cdp.send('Input.dispatchTouchEvent',dict(type=event,touchPoints=[
+            dict(id=i+1,x=pt[0],y=pt[1]) for i,pt in enumerate(points)]))
+    def center(selector):
+        box=t.locator(selector).bounding_box()
+        return (round(box['x']+box['width']/2),round(box['y']+box['height']/2))
+    x,y=center('#touch-dpad')
+    before=t.evaluate('scene().nika.x')
+    touch('touchStart',(x,y))
+    touch('touchMove',(x+32,y))
+    t.wait_for_function('x=>scene().nika.x>x+3',arg=before,timeout=3500)
+    touch('touchMove',(x+25,y+25))
+    t.wait_for_function("()=>scene().held.has('down') && scene().held.has('right')")
+    touch('touchEnd')
+    t.wait_for_function('()=>!scene().held.size',timeout=3500)
+    # Два пальца в бою. Джойстик ведёт Искру, правая кнопка удерживает точный шаг.
+    t.evaluate("()=>{scene().scene.start('Battle',{enemy:'scarecrow',training:true,returnTo:'Opushka'})}")
+    wait('Battle')
+    t.wait_for_function("()=>scene().mode==='text'||scene().mode==='dialog'")
+    t.evaluate("()=>{scene().touchOverlay=undefined;scene().mode='dodge';scene().focus=2}")
+    t.wait_for_selector('#touch-pad[data-mode=dodge]')
+    check_bounds()
+    a,b=center('[data-code=KeyC]')
+    touch('touchStart',(x+32,y))
+    touch('touchStart',(x+32,y),(a,b))
+    t.wait_for_function("()=>scene().held.has('right') && scene().held.has('slow')")
+    capture('two-fingers')
+    touch('touchCancel')
+    t.wait_for_function('()=>!scene().held.size',timeout=3500)
+    assert not errors,errors
+    print('Touch, rotation, keyboard, new game, album, journal, joystick and multitouch OK',flush=True)
     t.close()
     # У production-версии нет window.game. Смотрим на холст и подписи.
     t=browser.new_page(viewport={'width':960,'height':540},offline=True)

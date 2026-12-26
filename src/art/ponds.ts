@@ -16,15 +16,15 @@ export type Rect = [number, number, number, number];
 /** Где что стоит. Координаты — «ноги» объекта (низ по центру). */
 export const PD = {
   start: { x: 18, y: 262 },
-  door: { x: 280, y: 96 },
-  mailbox: { x: 398, y: 110 },
+  door: { x: 280, y: 99 },
+  mailbox: { x: 398, y: 116 },
   gazebo: { x: 280, y: 200 },
   typo: { x: 186, y: 128 },
   hush: { x: 330, y: 268 },
 };
 
 /** Где можно ходить (кроме прудов — у них своя проверка). */
-export const FLOOR: Rect = [0, 62, PD_W, 232];
+export const FLOOR: Rect = [0, 99, PD_W, 191];
 
 /** Пруды — эллипсы: центр и радиусы. */
 export const PONDS = [
@@ -38,7 +38,7 @@ export function inPond(x: number, y: number): boolean {
 
 /** Четыре обрывка стихотворения: весна, лето, осень, зима. */
 export const SCRAPS = [
-  { x: 58, y: 112 }, // под цветущей яблоней
+  { x: 58, y: 120 }, // под цветущей яблоней
   { x: 196, y: 222 }, // у кувшинок на левом пруду
   { x: 502, y: 132 }, // под клёном
   { x: 474, y: 286 }, // на заиндевевшей скамейке
@@ -47,35 +47,36 @@ export const SCRAPS = [
 export interface PdProp { key: string; x: number; y: number; solid?: [number, number] }
 
 export const PD_PROPS: PdProp[] = [
-  { key: 'pd_blossom', x: 40, y: 104, solid: [8, 5] },
+  { key: 'pd_blossom', x: 40, y: 111, solid: [8, 5] },
   { key: 'pd_maple', x: 524, y: 122, solid: [8, 5] },
   { key: 'pd_bench', x: 474, y: 280, solid: [26, 3] },
-  { key: 'pd_gazebo', x: PD.gazebo.x, y: PD.gazebo.y, solid: [50, 8] },
+  { key: 'pd_gazebo', x: PD.gazebo.x, y: PD.gazebo.y, solid: [54, 16] },
   { key: 'pd_mailbox', x: PD.mailbox.x, y: PD.mailbox.y, solid: [8, 3] },
   { key: 'op_sign', x: 46, y: 276, solid: [4, 3] },
-  { key: 'op_bush', x: 150, y: 290 },
-  { key: 'op_bush', x: 238, y: 296 },
-  { key: 'op_bush', x: 372, y: 296 },
-  { key: 'op_bush', x: 548, y: 292 },
-  { key: 'op_pine', x: 12, y: 70, solid: [6, 4] },
-  { key: 'op_tree', x: 156, y: 72, solid: [8, 5] },
-  { key: 'op_tree', x: 418, y: 70, solid: [8, 5] },
-  { key: 'op_rock', x: 350, y: 160, solid: [8, 3] },
+  { key: 'op_bush', x: 150, y: 290, solid: [23, 12] },
+  { key: 'op_bush', x: 238, y: 296, solid: [23, 12] },
+  { key: 'op_bush', x: 372, y: 296, solid: [23, 12] },
+  { key: 'op_bush', x: 548, y: 292, solid: [23, 12] },
+  { key: 'op_rock', x: 350, y: 160, solid: [18, 6] },
 ];
 
-/** Кирха: нельзя зайти «внутрь стены». */
-export function pdWalls(): Rect[] {
-  return [[192, 62, 176, 34]];
+/** Проверяем всё пятно под ногами, в том числе касание берега между углами. */
+export function feetInPond(x: number, y: number): boolean {
+  return PONDS.some(({cx,cy,rx,ry}) => {
+    const dx = Math.max(0, Math.abs(x-cx)-4);
+    const dy = Math.max(0, cy-y, y-3-cy);
+    return (dx/rx)**2 + (dy/ry)**2 <= 1;
+  });
 }
 
 /** Что можно осмотреть ПРОБЕЛОМ (тексты — в data/ponds.ts). */
 export const PD_LOOKS: { key: string; x: number; y: number; r: number }[] = [
   { key: 'door', x: PD.door.x, y: PD.door.y, r: 16 },
-  { key: 'church', x: 230, y: 96, r: 30 },
+  { key: 'church', x: 230, y: 99, r: 30 },
   { key: 'pondL', x: 110, y: 196, r: 70 },
   { key: 'pondR', x: 452, y: 206, r: 70 },
   { key: 'sign', x: 46, y: 274, r: 12 },
-  { key: 'blossom', x: 40, y: 102, r: 14 },
+  { key: 'blossom', x: 40, y: 109, r: 14 },
   { key: 'maple', x: 524, y: 120, r: 14 },
   { key: 'bench', x: 474, y: 280, r: 18 },
 ];

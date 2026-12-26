@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { completeLocation, newGame, newMeta, setFlag, isBadRoute } from '../src/state/GameState';
 import { STOPS, opening, ending, restored, resolveBridgeFight } from '../src/data/bridge';
+import { ARCH_CENTERS, archBounds, BANK, WATERLINE } from '../src/art/viaduct';
+import { arch } from '../src/data/drawing';
 
 function atBridge(letter: 'spare' | 'erase') {
   const s = newGame('nika', newMeta());
@@ -57,4 +59,18 @@ test('Билет выдаётся только после трёх арок и �
   assert.equal(s.items.includes('ticket'),false);
   assert.equal(s.completed[4],null);
   assert.equal(s.emptiness,1);
+});
+
+test('У моста пять пролётов, карандаш обводит только три средних до самой воды', () => {
+  assert.equal(ARCH_CENTERS.length,5);
+  assert.equal(STOPS.length,ARCH_CENTERS.length-2);
+  assert.ok(WATERLINE < BANK);
+  for(const [i,x] of ARCH_CENTERS.entries()){
+    const {left,right}=archBounds(i);
+    if(i) assert.ok(Math.abs(archBounds(i-1).right-left)<1e-6);
+    const points=arch(x);
+    assert.ok(points.every(([a,b])=>a>left && a<right && b<=WATERLINE));
+    assert.equal(points[0][1],WATERLINE);
+    assert.equal(points.at(-1)![1],WATERLINE);
+  }
 });

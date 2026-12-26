@@ -1,3 +1,4 @@
+import { inputHint } from '../ui/touch';
 import { loadArt } from '../art/loadArt';
 import { BaseScene } from './BaseScene';
 import { W, H } from '../config';
@@ -18,7 +19,7 @@ export class QuestionScene extends BaseScene {
     const t = this.text(W / 2, H / 2 - 8, '', { size: 12, color: P.paper, origin: [0.5, 0.5] });
     const tw = new Typewriter(this, t, 0.7);
     let ready = false;
-    const press = this.text(W / 2, H / 2 + 20, 'ПРОБЕЛ', { size: 6, color: P.gold, origin: [0.5, 0.5] }).setVisible(false);
+    const press = this.text(W / 2, H / 2 + 20, inputHint('ПРОБЕЛ','Дальше  ›'), { size: 6, color: P.gold, origin: [0.5, 0.5] }).setVisible(false);
     this.time.delayedCall(500, () =>
       tw.start(QUESTION, () => {
         ready = true;

@@ -138,7 +138,9 @@ export function setupMobileViewport(): void {
       if (autoRequested || !isMobileTouch() || !document.fullscreenEnabled || document.fullscreenElement) return;
       if (settingsRoot && event.target instanceof Node && settingsRoot.contains(event.target)) return;
       autoRequested = true;
-      void shell
+      // В fullscreen браузер отменяет transform самого элемента.
+      // Разворачиваем документ, чтобы контейнер игры сохранил поворот.
+      void document.documentElement
         .requestFullscreen()
         .then(() => lockLandscapeOrientation())
         .catch(() => {

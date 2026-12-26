@@ -1,3 +1,4 @@
+import { inputHint } from '../ui/touch';
 import { loadArt } from '../art/loadArt';
 import { roleOpen } from '../state/GameState';
 import { Session } from '../state/storage';
@@ -104,7 +105,7 @@ export class SelectScene extends BaseScene {
     });
 
     this.note = this.text(W / 2, 144, '', { size: 6, color: P.fogLight, origin: [0.5, 0], shadow: P.ink });
-    this.text(W / 2, H - 8, '← → выбрать    ПРОБЕЛ — подтвердить', { size: 6, color: P.paperDark, origin: [0.5, 0] });
+    this.text(W / 2, H - 8, inputHint('← → выбрать    ПРОБЕЛ — подтвердить','Коснись варианта или нажми «Выбрать»'), { size: 6, color: P.paperDark, origin: [0.5, 0] });
     this.refresh();
     this.onKey((a, e) => this.handle(a, e));
   }

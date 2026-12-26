@@ -1,3 +1,4 @@
+import { inputHint } from '../ui/touch';
 import { loadArt } from '../art/loadArt';
 import { BaseScene } from './BaseScene';
 import { W, H } from '../config';
@@ -35,7 +36,7 @@ export class EndingScene extends BaseScene {
     if (kind==='blank') this.text(303, 111, 'ВСЕ 22 ВСТРЕЧИ БЕЗ ПОТЕРЬ', { size: 6, color: P.gold, origin: [1,0] });
     const body = this.text(16, 122, '', { size: 8, wrap: W - 32, lineSpacing: 2 });
     const tw = new Typewriter(this, body, kind !== 'bad' ? 1.1 : 0.6);
-    const press = this.text(W / 2, H - 14, 'ПРОБЕЛ — в главное меню', { size: 6, color: P.gold, origin: [0.5, 0] }).setVisible(false);
+    const press = this.text(W / 2, H - 14, inputHint('ПРОБЕЛ — в главное меню','Дальше  ·  Главное меню'), { size: 6, color: P.gold, origin: [0.5, 0] }).setVisible(false);
     tw.start(e.lines.join('\n'), () => {
       press.setVisible(true);
       this.blink(press);

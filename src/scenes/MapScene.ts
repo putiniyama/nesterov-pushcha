@@ -1,3 +1,4 @@
+import { inputHint } from '../ui/touch';
 import { loadArt } from '../art/loadArt';
 import { chapterStatus, points, routeTarget } from '../data/route';
 import { chapterArt } from '../art/storybook';
@@ -76,7 +77,7 @@ export class MapScene extends BaseScene {
       });
       this.text(160,6,'Весь район в цвете   ·   '+completedCount(this.s)+' / '+LOCATIONS.length,
         {size:9,color:mint,shadow:P.ink,origin:[.5,0]});
-      this.text(160,167,'Пробел   К финалу',{size:7,color:P.gold,shadow:P.ink,origin:[.5,0]});
+      this.text(160,167,inputHint('Пробел   К финалу','Коснись экрана, чтобы увидеть финал'),{size:7,color:P.gold,shadow:P.ink,origin:[.5,0]});
       Sfx.magic();
       this.tapToAdvance();
       this.onKey((a,e)=>{ if (a==='confirm' && !e.repeat) this.go('Ending'); });
@@ -92,7 +93,7 @@ export class MapScene extends BaseScene {
     frame.fillStyle(hex(P.ink3)).fillRect(0,18,W,.5).fillRect(99,18,.5,139).fillRect(0,157,W,.6).fillRect(8,133,83,.5);
     frame.fillStyle(hex(P.gold)).fillRect(8,5,1.5,8);
     this.text(14,4,'НЕСТЕРОВСКИЙ РАЙОН',{size:8});
-    this.text(195,5,'J   Скетчбук',{size:7,color:P.gold,origin:[.5,0]});
+    this.text(195,5,inputHint('J   Скетчбук','Записи Ники'),{size:7,color:P.gold,origin:[.5,0]});
     this.button(164,0,62,18,()=>this.go('Journal'));
     this.status = this.text(299,5,'',{size:7.4,color:mint,origin:[1,0]});
     this.nodes = this.add.graphics();
@@ -147,7 +148,7 @@ export class MapScene extends BaseScene {
   }
 
   private shortcut(x:number,w:number,key:string,primary:boolean,run:()=>void,previous?:()=>void) {
-    const keyText = this.text(x+3,168,key,{size:7,color:primary?P.ink:P.white,origin:[0,.5]});
+    const keyText = this.text(x+3,168,inputHint(key,previous?'← →':primary?'✓':'›'),{size:7,color:primary?P.ink:P.white,origin:[0,.5]});
     if (key === 'B') this.secondaryKey = keyText;
     const width = keyText.displayWidth + 7;
     this.add.rectangle(x,162,width,13,hex(primary?P.gold:P.ink3)).setOrigin(0);
@@ -193,6 +194,11 @@ export class MapScene extends BaseScene {
     });
   }
 
+  protected get controls(){
+    if(!this.s || isGameFinished(this.s))return 'Ending';
+    return this.s.completed[this.s.current]?'visited':'Map';
+  }
+
   private refreshLabels(): void {
     const i = this.s.current, done = this.s.completed[i];
     const info = chapterStatus(this.s,i);
@@ -204,7 +210,7 @@ export class MapScene extends BaseScene {
     if (this.task.displayWidth > 84) this.task.displayWidth = 84;
     this.album.setText(info.album);
     this.action.setText(info.action);
-    this.secondaryKey.setText(done ? 'R' : 'B');
+    this.secondaryKey.setText(inputHint(done ? 'R' : 'B','›'));
     this.secondary.setText(done ? 'Вернуться' : 'Альбом');
     this.postcard.setTexture(...chapterArt(i)).setDisplaySize(81,45);
     this.status.setText('В цвете   '+completedCount(this.s)+' / '+LOCATIONS.length);

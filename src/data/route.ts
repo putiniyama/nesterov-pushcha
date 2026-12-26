@@ -11,21 +11,23 @@ export const points = LOCATIONS.map(({x,y,id}) => ({
   x: Math.round(89 + x * .75), y: Math.round(11 + y * .844), label: shortNames[id],
 }));
 
+function count(s: SaveData, prefix: string, size: number) {
+  return Array.from({length:size}, (_,i) => prefix+i).filter(flag => hasFlag(s,flag)).length;
+}
+
 export function objective(s: SaveData, id: number) {
-  const count = (prefix: string, size: number) =>
-    Array.from({length:size}, (_,i) => prefix+i).filter(flag => hasFlag(s,flag)).length;
   switch (id) {
     case 0: return !s.guide.present || hasFlag(s,'opushka_training') ? 'Иди по тропе вправо' : tasks[id];
     case 1: {
-      const n=count('tower_branch',5);
+      const n=count(s,'tower_branch',5);
       return hasFlag(s,'tower_nest') ? 'Найди Флюгера' : n===5 ? 'Собери гнездо' : 'Ветки   '+n+' / 5';
     }
     case 2: {
-      const n=count('polyana_horse',4);
+      const n=count(s,'polyana_horse',4);
       return n===4 ? 'Найди Жеребца' : 'Кони   '+n+' / 4';
     }
     case 3: {
-      const n=count('ponds_scrap',4);
+      const n=count(s,'ponds_scrap',4);
       return hasFlag(s,'ponds_poem') ? 'Найди Письмо' : n===4 ? 'Иди в беседку' : 'Строки   '+n+' / 4';
     }
     case 4: {
@@ -41,6 +43,20 @@ export function objective(s: SaveData, id: number) {
       return ['Снимки','Следы','Отражения','Маршрут'][id-5]+'   '+progress(s,id)+' / '+chapter.count;
     }
   }
+}
+
+export function chapterHint(s: SaveData, id: number) {
+  if (id===0 && (!s.guide.present || hasFlag(s,'opushka_training'))) return 'Выйди к карте по тропе справа';
+  if (id===1) {
+    if (hasFlag(s,'tower_nest')) return 'Иди вправо по верхней площадке к Флюгеру';
+    if (count(s,'tower_branch',5)===5) return 'Положи ветки в гнездо наверху';
+  }
+  if (id===2 && count(s,'polyana_horse',4)===4) return 'Ищи Жеребца справа от загона';
+  if (id===3 && hasFlag(s,'ponds_poem')) return 'Подойди к почтовому ящику у ворот';
+  if (id===4 && STOPS.some((stop,i)=>hasFlag(s,'bridge_span'+i) && !hasFlag(s,'bridge_'+stop.enemy))) return 'Иди вправо по берегу до следующей встречи';
+  if (id===7 && encounter(s,id)) return 'Подойди к воде под жёлтой стрелкой';
+  if (id>=5 && encounter(s,id)) return 'Подойди к тому, кто появился на пути';
+  return LOCATIONS[id].task;
 }
 
 export function chapterStatus(s: SaveData, id: number) {

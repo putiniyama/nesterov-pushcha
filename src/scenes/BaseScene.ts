@@ -1,3 +1,4 @@
+import { bindTouchKeys, inputHint, touchMode } from '../ui/touch';
 import { Session } from '../state/storage';
 import { Sketch } from '../ui/Sketch';
 import Phaser from 'phaser';
@@ -38,6 +39,11 @@ export abstract class BaseScene extends Phaser.Scene {
     return id && this.textures.exists(id) ? id : 'nika';
   }
 
+  touchOverlay?: 'dialog' | 'choice' | 'menu';
+  protected get controls(): string {
+    const scene=this.sys.settings.key;
+    return ['Opushka','Tower','Polyana','Ponds','Journey'].includes(scene) ? 'field' : scene;
+  }
   protected leaving = false;
   protected pencil!: Sketch;
 
@@ -47,6 +53,10 @@ export abstract class BaseScene extends Phaser.Scene {
     if (caption) caption.textContent = '';
     this.leaving = false;
     this.pencil = new Sketch(this);
+    this.touchOverlay=undefined;
+    const updateControls=()=>touchMode(this.pencil.active?'sketch':this.touchOverlay ?? this.controls);
+    this.events.on(Phaser.Scenes.Events.POST_UPDATE,updateControls);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN,()=>this.events.off(Phaser.Scenes.Events.POST_UPDATE,updateControls));
     const cam = this.cameras.main;
     cam.setZoom(ZOOM);
     cam.centerOn(W / 2, H / 2);
@@ -65,19 +75,48 @@ export abstract class BaseScene extends Phaser.Scene {
     landscape.setScale(Math.max(W / landscape.width, H / landscape.height)).setAlpha(opacity);
   }
 
-  /** Низкая луна отбрасывает тень той же формы, что крона, скамья или фонарь. */
+  /** Два пятна на земле. У самой опоры тень плотнее и уже. */
+  private footprint(x: number, y: number, width: number, depth: number) {
+    const h = Math.max(2, Math.min(7, width * .2));
+    const shade = this.add.graphics().setPosition(x, y).setDepth(depth);
+    shade.fillStyle(0x0b1423, .26).fillEllipse(-width*.06, -.6, width*1.15, h*1.5);
+    shade.fillStyle(0x080f1f, .5).fillEllipse(0, -.45, width, h*.75);
+    return shade;
+  }
+
+  /** Синхронизация после движения и анимаций, до отрисовки кадра. */
+  protected groundShadow(actor: Phaser.GameObjects.Sprite | Phaser.GameObjects.Image,
+    width: number, groundY = () => actor.y, depth = 1.5) {
+    const shade = this.footprint(actor.x, groundY(), width, depth);
+    const sync = () => {
+      const y = groundY(), lift = Math.max(0, y - actor.y);
+      const flying = actor.texture.key === 'stork' && ['fly1','fly2','glide'].includes(actor.frame.name);
+      shade.setPosition(actor.x, y).setVisible(actor.visible && !flying)
+        .setAlpha(actor.alpha / (1 + lift*.08)).setScale(1 / (1 + lift*.016));
+    };
+    this.events.on(Phaser.Scenes.Events.POST_UPDATE, sync);
+    actor.once('destroy', () => {
+      this.events.off(Phaser.Scenes.Events.POST_UPDATE, sync);
+      shade.destroy();
+    });
+  }
+
   protected sceneryProp(x: number, y: number, key: string): Phaser.GameObjects.Image {
-    const sizes:Record<string,number>={op_tree:60,op_pine:56,py_appletree:67,op_bush:30,pd_blossom:66,pd_maple:69,op_log:36,pd_gazebo:65,op_rock:21};
-    const size=sizes[key];
-    if(size){
-      this.add.ellipse(x,y,size*.7,size*.12,hex(P.night),.33).setDepth(.55);
-      return this.add.image(x,y,'foliage',key).setOrigin(.5,.91).setDisplaySize(size,size).setDepth(y);
+    // В атласе корни, нижний край камня и настил беседки на разной высоте.
+    const foliage: Record<string, [number, number, number]> = {
+      op_tree:[60,.92,32], op_pine:[56,.93,29], py_appletree:[67,.91,19],
+      op_bush:[30,.80,24], pd_blossom:[66,.91,17], pd_maple:[69,.91,19],
+      op_log:[36,.78,30], pd_gazebo:[65,.88,51], op_rock:[21,.80,18],
+    };
+    const entry = foliage[key];
+    if (entry) {
+      const [size,base,width] = entry;
+      this.footprint(x,y,width,.55);
+      return this.add.image(x,y,'foliage',key).setOrigin(.5,base).setDisplaySize(size,size).setDepth(y);
     }
-    const image = this.add.image(x, y, key).setOrigin(0.5, 1).setDepth(y);
-    if (image.height >= 12) {
-      this.add.image(x, y, key).setOrigin(0.5, 1).setScale(0.9, 0.28)
-        .setAngle(-48).setTint(hex(P.night)).setTintMode(Phaser.TintModes.FILL).setAlpha(0.35).setDepth(0.5);
-    }
+    const image = this.add.image(x,y,key).setOrigin(.5,1).setDepth(y);
+    const narrow = ['op_sign','op_signpost','tw_lamp','pd_mailbox'].includes(key);
+    this.footprint(x,y,narrow ? 7 : image.displayWidth*.9,.55);
     return image;
   }
 
@@ -123,9 +162,11 @@ export abstract class BaseScene extends Phaser.Scene {
       this.pencil.up(action);
       onUp?.(action,e);
     };
+    const unbind=bindTouchKeys(down,up);
     kb.on('keydown', down);
     kb.on('keyup', up);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      unbind();
       kb.off('keydown', down);
       kb.off('keyup', up);
     });
@@ -160,7 +201,7 @@ export abstract class BaseScene extends Phaser.Scene {
     const name = this.pinToScreen(this.text(10, 6, label, {size:7, color:P.paper}).setDepth(90));
     bar.fillStyle(0x0b1728,.89).fillRect(4,3,name.displayWidth+12,14);
     bar.fillStyle(tint).fillRect(4,3,1,14).fillRect(6,9,2,2);
-    const hint = this.pinToScreen(this.text(160,171,'Стрелки  ·  идти      Пробел  ·  осмотреть      Esc  ·  карта',
+    const hint = this.pinToScreen(this.text(160,171,inputHint('Стрелки  ·  идти      Пробел  ·  осмотреть      Esc  ·  карта','Веди джойстик, чтобы идти. У предмета нажми «Осмотр»'),
       {size:6, color:P.paper,origin:[.5,.5]}).setDepth(90));
     const shade = this.pinToScreen(this.add.rectangle(160,171,hint.displayWidth+16,13,0x0b1728,.88).setDepth(89));
     this.tweens.add({targets:[hint,shade], alpha:0, delay:5500,duration:750});

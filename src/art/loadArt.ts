@@ -1,3 +1,4 @@
+import { riverView } from './viaduct';
 import type Phaser from 'phaser';
 import { FONT_FAMILY, FRAME_WIDTH, FRAME_HEIGHT } from '../config';
 
@@ -6,7 +7,6 @@ const sheets: Record<string,[string[],number]> = {
   finale: [['8','good','bad','blank'],2],
   platform: [['station','railway','tower','clock'],2],
   wilds: [['5','6','7','8'],2],
-  arenas: [Array.from({length:9},(_,i)=>String(i)),3],
   treeline: [['0','1','2','3'],1],
   foliage: [['op_tree','op_pine','py_appletree','op_bush','pd_blossom','pd_maple','op_log','pd_gazebo','op_rock'],3],
   arrival: [['0','1','2'],1],
@@ -28,6 +28,11 @@ export function loadArt(scene: Phaser.Scene, ...keys: string[]) {
     scene.load.off('progress',progress);
     label.destroy();
     for (const key of pending) {
+      if (key==='viaduct' && scene.textures.exists('river_source')) {
+        const source=scene.textures.get('river_source').getSourceImage() as HTMLImageElement;
+        scene.textures.addCanvas(key,riverView(source));
+        scene.textures.remove('river_source');
+      }
       if (!scene.textures.exists(key) || !sheets[key]) continue;
       const texture = scene.textures.get(key);
       const [names, columns] = sheets[key];
@@ -40,6 +45,6 @@ export function loadArt(scene: Phaser.Scene, ...keys: string[]) {
   for (const key of pending) {
     if (key==='night_ponds_hd') scene.load.image(key, import.meta.env.BASE_URL + 'art/night-ponds.png');
     else if (key.startsWith('intro_') || key.startsWith('hero_')) scene.load.image(key, import.meta.env.BASE_URL + 'art/' + key + '.jpg');
-    else scene.load.image(key, import.meta.env.BASE_URL + 'art/' + key + '.png');
+    else scene.load.image(key==='viaduct'?'river_source':key, import.meta.env.BASE_URL + 'art/' + key + '.png');
   }
 }

@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 import { BaseScene, Action, PIN_DX, PIN_DY } from './BaseScene';
 import { W, H } from '../config';
 import { P, hex } from '../art/palette';
-import { PD, PD_W, PD_H, PONDS, FLOOR, Rect, SCRAPS, PD_PROPS, PD_LOOKS, inPond, pdWalls } from '../art/ponds';
+import { PD, PD_W, PD_H, PONDS, FLOOR, Rect, SCRAPS, PD_PROPS, PD_LOOKS, feetInPond } from '../art/ponds';
 import { PONDS_TEXT as T, POEM, POEM_SHORT } from '../data/ponds';
 import { DialogBox, Speaker } from '../ui/DialogBox';
 import { ChoiceBox } from '../ui/ChoiceBox';
@@ -83,7 +83,7 @@ export class PondsScene extends BaseScene {
         this.tweens.add({targets:ray,x:x+5,alpha:0,scaleX:.25,yoyo:true,repeat:-1,duration:800+i*77});
       }
     }
-    this.solids = pdWalls();
+    this.solids = [];
     for (const p of PD_PROPS) {
       const img = this.sceneryProp(p.x, p.y, p.key);
       if (p.key === 'pd_mailbox') this.mailbox = img;
@@ -106,6 +106,7 @@ export class PondsScene extends BaseScene {
       const spr = this.add.sprite(pos.x, pos.y, 'boss_'+id, 'idle').setOrigin(0.5, 1).setDepth(pos.y);
       spr.setScale(.5).play('boss_'+id+'-rest');
       this.foes[id] = spr;
+      this.groundShadow(spr, 21);
     }
 
     // обрывки стихотворения
@@ -114,6 +115,7 @@ export class PondsScene extends BaseScene {
     // Ника
     const start = this.ret ? { x: this.ret.x, y: this.ret.y } : PD.start;
     this.nika = this.add.sprite(start.x, start.y, this.heroTexture, `${this.dir}0`).setOrigin(0.5, 1).setDepth(start.y);
+    this.groundShadow(this.nika, 12);
 
     const cam = this.cameras.main;
     cam.setBounds(0, 0, PD_W, PD_H);
@@ -137,7 +139,7 @@ export class PondsScene extends BaseScene {
     } else if (!this.flag('ponds_hello')) {
       this.busy = true;
       this.time.delayedCall(600, () => {
-        this.say([[NARR, isBadRoute(s) ? T.helloBad : T.hello]], () => { setFlag(s, 'ponds_hello'); this.save(); this.busy = false; });
+        this.say([[NARR, [...(isBadRoute(s) ? T.helloBad : T.hello), ...T.arrival]]], () => { setFlag(s, 'ponds_hello'); this.save(); this.busy = false; });
       });
     }
   }
@@ -219,7 +221,7 @@ export class PondsScene extends BaseScene {
     const fx = x - 4, fy = y - 3;
     const [rx, ry, rw, rh] = FLOOR;
     if (fx < rx || fx + 8 > rx + rw || fy < ry || fy + 3 > ry + rh) return false;
-    if (inPond(fx, fy) || inPond(fx + 8, fy) || inPond(fx, fy + 3) || inPond(fx + 8, fy + 3)) return false;
+    if (feetInPond(x, y)) return false;
     for (const [sx, sy, sw, sh] of this.solids) if (fx < sx + sw && fx + 8 > sx && fy < sy + sh && fy + 3 > sy) return false;
     return true;
   }
@@ -544,6 +546,7 @@ export class PondsScene extends BaseScene {
     // обрывки шевелит ветер
     this.tweens.add({ targets: img, angle: { from: -8, to: 8 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.pickups.push({ id, x, y, img, glint: this.glint(x + 3, y - 8) });
+    this.groundShadow(img, img.displayWidth*.85, () => y);
   }
 
   private glint(x: number, y: number): Phaser.GameObjects.Image {

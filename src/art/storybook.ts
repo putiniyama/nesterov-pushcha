@@ -1,6 +1,7 @@
 import { makeCanvas } from './pixels';
 
 export function chapterArt(id: number): [string,string] {
+  if(id===4)return ['viaduct','__BASE'];
   if(id===1)return ['platform','tower'];
   return [id<4?'villages':id<8?'journey_views':'finale',String(id)];
 }

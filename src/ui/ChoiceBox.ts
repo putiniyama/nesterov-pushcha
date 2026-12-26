@@ -38,6 +38,7 @@ export class ChoiceBox {
     this.options = options;
     this.sel = 0;
     this.onPick = onPick;
+    this.scene.touchOverlay=['Map','Title'].includes(this.scene.sys.settings.key)?'menu':'choice';
     this.active = true;
     this.refresh();
   }
@@ -70,6 +71,7 @@ export class ChoiceBox {
     for (const o of this.objs) o.destroy();
     this.objs = [];
     this.texts = [];
+    if(this.active)this.scene.touchOverlay=undefined;
     this.active = false;
     this.onPick = undefined;
   }

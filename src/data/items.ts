@@ -18,6 +18,6 @@ export const ITEMS: Record<string, ItemInfo> = {
   pie: { id: 'pie', name: 'Пирожок', heal: 40, desc: 'С яблоком, ещё тёплый. +40 HP', icon: 'pie' },
   berries: { id: 'berries', name: 'Земляника', heal: 20, desc: 'Горсть с опушки. +20 HP', icon: 'berries' },
   feather: { id: 'feather', name: 'Перо аиста', heal: 105, desc: 'Белое, с чёрным кончиком. Лечит полностью.', icon: 'feather' },
-  horseshoe: { id: 'horseshoe', name: 'Подкова', heal: 0, def: 2, keep: true, desc: 'На счастье. +2 ЗАЩ до конца боя. Не тратится.', icon: 'horseshoe' },
-  stamp: { id: 'stamp', name: 'Марка', heal: 0, mercy: 20, keep: true, desc: 'С видом на пруды. Приклеить врагу — +20% ПОЩАДЫ. Не тратится.', icon: 'stamp' },
+  horseshoe: { id: 'horseshoe', name: 'Подкова', heal: 0, def: 2, keep: true, desc: '+2 ЗАЩ до конца боя. Раз за бой, не тратится.', icon: 'horseshoe' },
+  stamp: { id: 'stamp', name: 'Марка', heal: 0, mercy: 20, keep: true, desc: '+20% пощады. Раз за бой, не тратится.', icon: 'stamp' },
 };

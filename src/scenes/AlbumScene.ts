@@ -1,8 +1,9 @@
+import { inputHint } from '../ui/touch';
 import { loadArt } from '../art/loadArt';
 import {BaseScene} from './BaseScene';
 import {Session,Storage} from '../state/storage';
 import {setFlag} from '../state/GameState';
-import {layout,notes,shield,shuffled} from '../data/memory';
+import {layout,albumNote,shield,shuffled} from '../data/memory';
 import {LOCATIONS} from '../data/locations';
 import {chapterArt} from '../art/storybook';
 import {P,hex} from '../art/palette';
@@ -28,7 +29,7 @@ export class AlbumScene extends BaseScene {
     this.add.image(160,90,key,frame).setDisplaySize(324,184).setAlpha(.18);
     this.panel(7,9,306,160,P.ink,P.gold,.94);
     this.text(15,16,'АЛЬБОМ   /   0'+(id+1)+'     '+loc.name,{size:8,color:P.gold});
-    this.text(301,17,'ESC   КАРТА',{size:6,color:P.paperDark,origin:[1,0]})
+    this.text(301,17,inputHint('ESC   КАРТА','КАРТА'),{size:6,color:P.paperDark,origin:[1,0]})
       .setInteractive({useHandCursor:true}).on('pointerdown',()=>this.go('Map'));
     const w=184/cols,h=108/rows;
     const tw=Math.floor(f.cutWidth/cols), th=Math.floor(f.cutHeight/rows);
@@ -62,7 +63,7 @@ export class AlbumScene extends BaseScene {
       return this.add.image(15+i%cols*w,33+Math.floor(i/cols)*h,key,name).setOrigin(0)
         .setDisplaySize(w,h).setInteractive({useHandCursor:true}).on('pointerdown',()=>choose(i));
     });
-    function draw(){
+    const draw=()=>{
       border.clear();
       let right=0;
       images.forEach((img,i)=>{
@@ -75,9 +76,9 @@ export class AlbumScene extends BaseScene {
         if(selected===i)border.fillStyle(hex(P.gold),.24).fillRect(img.x,img.y,w,h);
       });
       counter.setText(done?'Запись Ники':'На месте   '+right+' / '+n);
-      caption.setText(done?notes[id]:'Собери рисунок по образцу. Зелёная точка отмечает верный фрагмент.');
-      hint.setText(done?completed?'Страница восстановлена.   ПРОБЕЛ  ›':'Щит памяти защитит от первого удара в каждом бою главы.   ПРОБЕЛ  ›':'Стрелки — выбрать    Пробел — отметить две части для обмена');
-    }
+      caption.setText(done?albumNote(s,id):'Собери рисунок по образцу. Зелёная точка отмечает верный фрагмент.');
+      hint.setText(done?completed?inputHint('Страница восстановлена.   ПРОБЕЛ  ›','Страница восстановлена. Коснись рисунка, чтобы вернуться.'):inputHint('Щит памяти защитит от первого удара в каждом бою главы.   ПРОБЕЛ  ›','Щит защитит от первого удара. Коснись рисунка, чтобы вернуться.'):inputHint('Стрелки — выбрать    Пробел — отметить две части для обмена','Коснись двух фрагментов, чтобы поменять их местами'));
+    };
     draw();
     this.onKey((a,e)=>{
       if(e.repeat)return;

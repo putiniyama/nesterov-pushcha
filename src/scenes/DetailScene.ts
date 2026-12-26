@@ -1,3 +1,4 @@
+import { inputHint } from '../ui/touch';
 import { loadArt } from '../art/loadArt';
 import Phaser from 'phaser';
 import { BaseScene, Action } from './BaseScene';
@@ -31,8 +32,9 @@ export class DetailScene extends BaseScene {
     const h = this.hero;
     // портрет во весь рост
     this.panel(10, 10, 92, 142, P.ink2, P.gold, 1);
-    this.add.ellipse(58,136,60,9,hex(P.ink),.8);
-    this.add.sprite(68,138,h.id+'b','idle').setScale(2).setOrigin(.5,1).play(h.id+'b-rest');
+    const portrait = this.add.sprite(58,138,h.id+'b','idle').setScale(2).setOrigin(.5,1).play(h.id+'b-rest');
+    this.groundShadow(portrait, 54, () => 137, 0);
+    portrait.setDepth(1);
 
     const x = 114;
     this.text(x, 10, h.name, { size: 16, color: P.gold, shadow: P.hairDark });
@@ -55,7 +57,7 @@ export class DetailScene extends BaseScene {
 
     this.text(258,137,'+'+Math.floor(h.stats.mag/2)+'% пощады',{size:5.5,color:P.gold});
     this.opts = ['Это я', 'Назад'].map((s, i) => this.text(x + i * 70, 156, s, { size: 8 }));
-    this.text(W / 2, H - 2, '← → выбрать    ПРОБЕЛ — подтвердить', { size: 5, color: P.pencil, origin: [0.5, 1] });
+    this.text(W / 2, H - 2, inputHint('← → выбрать    ПРОБЕЛ — подтвердить','Коснись варианта или нажми «Выбрать»'), { size: 5, color: P.pencil, origin: [0.5, 1] });
     this.opts.forEach((t,i)=>t.setInteractive({useHandCursor:true}).on('pointerdown',()=>{
       if (this.leaving) return;
       this.choice=i;

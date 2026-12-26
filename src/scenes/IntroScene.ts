@@ -1,3 +1,4 @@
+import { inputHint } from '../ui/touch';
 import { loadArt } from '../art/loadArt';
 import Phaser from 'phaser';
 import { BaseScene, Action } from './BaseScene';
@@ -7,7 +8,7 @@ import { INTRO } from '../data/story';
 import { Typewriter } from '../ui/Typewriter';
 import { Sfx } from '../ui/sfx';
 
-const captions = ['НЕСТЕРОВ', 'ИМЕНА И ПАМЯТЬ', 'ВИШТЫНЕЦКОЕ ОЗЕРО', 'СЕРЫЙ ТУМАН', 'ВОКЗАЛ  ·  6:47', 'СКЕТЧБУК НИКИ'];
+const captions = ['НЕСТЕРОВ', 'КАРТА ИЗ АЛЬБОМА', 'ВИШТЫНЕЦКОЕ ОЗЕРО', 'СЕРЫЙ ТУМАН', 'ВОКЗАЛ  ·  6:47', 'ДЕТСКИЙ АЛЬБОМ'];
 const FRAME_W = 214;
 const FRAME_H = 120;
 
@@ -50,10 +51,10 @@ export class IntroScene extends BaseScene {
     this.label = this.text(18, y + FRAME_H + 4, '', { size: 6, color: P.gold, shadow: P.ink });
     this.body = this.text(18, y + FRAME_H + 14, '', { size: 8, wrap: W - 36, lineSpacing: 2, color: P.white, shadow: P.ink });
     this.tw = new Typewriter(this, this.body, 0.9);
-    this.next = this.text(W - 14, H - 6, 'ПРОБЕЛ', { size: 5, color: P.gold, origin: [1, 1] }).setVisible(false);
+    this.next = this.text(W - 14, H - 6, inputHint('ПРОБЕЛ','Дальше  ›'), { size: 5, color: P.gold, origin: [1, 1] }).setVisible(false);
     this.blink(this.next);
     this.dots = this.add.graphics();
-    this.text(14, H - 6, 'держи ESC — пропустить', { size: 5, color: P.paperDark, origin: [0, 1] });
+    this.text(14, H - 6, inputHint('держи ESC — пропустить','Удерживай «Пропуск»'), { size: 5, color: P.paperDark, origin: [0, 1] });
     this.skipBar = this.add.graphics();
 
     this.tapToAdvance();

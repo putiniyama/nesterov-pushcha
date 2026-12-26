@@ -1,3 +1,5 @@
+import { inputHint } from '../ui/touch';
+import { trailTextures } from '../art/trailView';
 import { loadArt } from '../art/loadArt';
 import { sketches, type Point } from '../data/drawing';
 import { trails,canWalk,routeTo } from '../data/trails';
@@ -28,7 +30,7 @@ export class JourneyScene extends BaseScene {
   private counter!: Phaser.GameObjects.Text;
   private route?: Phaser.GameObjects.Graphics;
   private markers!: Phaser.GameObjects.Container;
-  private fog!: Phaser.GameObjects.Container;
+  private fog!: Phaser.GameObjects.Image;
   private south!: Phaser.GameObjects.Text;
   private spots:Spot[]=[];
   private path:Point[]=[];
@@ -80,8 +82,10 @@ export class JourneyScene extends BaseScene {
     });
     this.markers=this.add.container().setDepth(140);
     this.input.on('pointerdown',this.catchFish,this);
-    const [x,y]=this.arrival.pos??[12,148];
+    const pos=this.arrival.pos;
+    const [x,y]=pos && canWalk(this.id,...pos)?pos:[12,148];
     this.hero=this.add.sprite(x,y,this.heroTexture,'right0').setOrigin(.5,1).setDepth(y);
+    this.groundShadow(this.hero, 12);
     this.cameras.main.centerOn(160,90+Math.max(0,y-147));
     this.dialog=new DialogBox(this,124,true);
     this.menu=new ChoiceBox(this,true);
@@ -112,7 +116,7 @@ export class JourneyScene extends BaseScene {
         : ch.spare;
       this.say([outcome],()=>this.go('Map'));
     } else if(!hasFlag(this.s,'intro_'+this.id)){
-      this.say([...ch.intro,'Иди стрелками или щёлкни по метке. Можно спуститься ниже. Голубой огонёк указывает на тайник.'],()=>{setFlag(this.s,'intro_'+this.id);Storage.save(this.s);});
+      this.say([...ch.intro,inputHint('Иди стрелками или щёлкни по метке. Можно спуститься ниже. Голубой огонёк указывает на тайник.','Иди с помощью джойстика или коснись метки. Ниже тоже есть тропа. Голубой огонёк указывает на тайник.')],()=>{setFlag(this.s,'intro_'+this.id);Storage.save(this.s);});
     }
   }
 
@@ -123,31 +127,9 @@ export class JourneyScene extends BaseScene {
   }
 
   private terrain(){
-    const art=this.textures.get('wilds'), frame=art.get(String(this.id));
-    const ground='ground'+this.id, fog='faded'+this.id;
-    if(!art.has(ground)){
-      const h=Math.floor(frame.height/7);
-      art.add(ground,0,frame.cutX,frame.cutY+frame.height-h,frame.width,h);
-    }
-    if(!this.textures.exists(fog)){
-      const grey=this.textures.createCanvas(fog,frame.width,frame.height)!;
-      const ctx=grey.getContext();
-      ctx.filter='grayscale(1) contrast(.8)';
-      ctx.drawImage(art.getSourceImage() as HTMLImageElement,frame.cutX,frame.cutY,frame.width,frame.height,0,0,frame.width,frame.height);
-      grey.refresh();
-    }
-    this.add.image(160,90,'wilds',String(this.id)).setDisplaySize(322,182);
-    const grey=this.textures.get(fog);
-    if(!grey.has(ground)){
-      const h=Math.floor(frame.height/7);
-      grey.add(ground,0,0,frame.height-h,frame.width,h);
-    }
-    this.fog=this.add.container(0,0,[this.add.image(160,90,fog).setDisplaySize(322,182)]).setAlpha(this.haze).setDepth(.2);
-    for(let i=0;i<3;i++){
-      const tint=[0xfff8f4,0xe4d8da,0xbdb4c7][i];
-      this.add.image(160,197+i*34,'wilds',ground).setDisplaySize(322,35).setFlipY(i%2===0).setTint(tint);
-      this.fog.add(this.add.image(160,197+i*34,fog,ground).setDisplaySize(322,35).setFlipY(i%2===0).setTint(tint));
-    }
+    const {ground,fog}=trailTextures(this.textures,this.id);
+    this.add.image(160,140,ground).setDisplaySize(320,280);
+    this.fog=this.add.image(160,140,fog).setDisplaySize(320,280).setAlpha(this.haze).setDepth(.2);
     for(const [x,y,key] of this.trail.obstacles){
       if(key!=='desk'){ this.sceneryProp(x,y,key);continue; }
       const desk=this.add.graphics().setDepth(y);
@@ -167,24 +149,25 @@ export class JourneyScene extends BaseScene {
     }
   }
 
+  protected get controls(){return this.fishing?'fishing':'field';}
   private get trail(){return trails[this.id];}
   private get haze(){return .75*(1-this.step/this.chapter.count);}
   private get blocked(){return this.leaving || this.pencil.active || this.dialog.active || this.menu.active || !!this.fishing;}
   private near(){
-    return this.spots.find(s=>Math.hypot(s.x-this.hero.x,s.y-this.hero.y)<17);
+    return this.spots.find(s=>Math.hypot(s.x-this.hero.x,s.y-this.hero.y)<(s.index===-1?31:17));
   }
   private moveTo(spot:Spot){
     if(this.blocked)return;
     this.held.clear();
     this.path=routeTo(this.id,[this.hero.x,this.hero.y],[spot.x,spot.y]);
-    this.destination=spot;
+    this.destination=this.path.length?spot:undefined;
   }
 
   private refresh(){
     this.path=[];
     this.destination=undefined;
     this.spots=[];
-    this.markers.setDepth(encounter(this.s,this.id)?250:140);
+    this.markers.setDepth(encounter(this.s,this.id)?this.trail.encounter[1]:140);
     this.markers.list.forEach(o=>this.tweens.killTweensOf(o));
     this.markers.removeAll(true);
     const i=this.step, ch=this.chapter;
@@ -194,12 +177,18 @@ export class JourneyScene extends BaseScene {
     this.tweens.add({targets:this.fog,alpha:this.haze,duration:950});
     const label = enemy && keepers.includes(enemy) ? LOCATIONS[this.id].keeper : enemy && lateEnemies[enemy].name;
     this.counter.setText(this.s.completed[this.id] ? 'Цвет вернулся' : label || ch.goal+'   '+i+' / '+ch.count);
+    // У озера Ника подходит к берегу, а противник остаётся в воде.
+    const inLake=this.id===7;
+    const waterY=108;
     if(this.s.completed[this.id]){
       // После обеих побед Хранитель остаётся на месте, пока Ника читает развязку.
       const [x,y]=this.trail.encounter;
       this.markers.setDepth(y-1);
-      this.markers.add(this.add.image(x,y,'keeper_'+keepers[this.id-5],'happy')
-        .setOrigin(.5,1).setDisplaySize(58,58));
+      const keeper=this.add.image(x,inLake?waterY:y,'keeper_'+keepers[this.id-5],'happy')
+        .setOrigin(.5,1).setDisplaySize(58,58);
+      this.markers.add(keeper);
+      if(inLake)this.waterRing(x,waterY,36);
+      else this.groundShadow(keeper,36);
       return;
     }
     const place=([x,y]:Point,index:number,label:string)=>{
@@ -207,15 +196,19 @@ export class JourneyScene extends BaseScene {
       this.spots.push(spot);
       const boss=index===-1 && enemy && keepers.includes(enemy);
       const size=boss?58:index===-1?37:16;
-      const zone=this.add.zone(x,y-size/2,size+5,size+6).setInteractive({useHandCursor:true});
+      const base=index===-1 && inLake?waterY:y;
+      const zone=this.add.zone(x,(base-size+y)/2,size+5,y-base+size+6).setInteractive({useHandCursor:true});
       zone.on('pointerdown',()=>this.moveTo(spot));
       this.markers.add(zone);
       if(index===-1 && enemy){
-        this.markers.add(this.add.ellipse(x,y-1,size*.62,4,0x081123,.56));
         const key=(boss?'keeper_':'boss_')+enemy;
-        const sprite=this.add.sprite(x,y,key,'idle').setOrigin(.5,1);
+        const sprite=this.add.sprite(x,base,key,'idle').setOrigin(.5,1);
         sprite.setDisplaySize(size,size);
         this.markers.add(sprite);
+        if(inLake){
+          this.waterRing(x,base,size*.62);
+          this.markers.add(this.text(x,y-8,'▼',{size:9,color:P.gold,shadow:P.ink,origin:[.5,.5]}));
+        }else this.groundShadow(sprite, size*.62);
         sprite.play(key+'-rest');
         return;
       }
@@ -252,21 +245,25 @@ export class JourneyScene extends BaseScene {
     if(!hasFlag(this.s,'secret_'+this.id))place(this.trail.secret,-2,'Поднять листок');
     if(this.id===8){
       if(!this.route){
-        this.pinToScreen(this.add.rectangle(265,30,92,53,0x101729,.9));
-        this.pinToScreen(this.add.image(265,30,'map_color').setDisplaySize(88,49));
+        this.pinToScreen(this.add.rectangle(222,30,92,53,0x101729,.9));
+        this.pinToScreen(this.add.image(222,30,'map_color').setDisplaySize(88,49));
         this.route=this.pinToScreen(this.add.graphics().setDepth(1));
       }
       const route=this.route.clear();
       for(let j=0;j<i;j++){
         const l=LOCATIONS[j], prev=LOCATIONS[Math.max(0,j-1)];
-        route.lineStyle(1,0xffe2a0).lineBetween(221+prev.x*.275,5+prev.y*.275,221+l.x*.275,5+l.y*.275);
-        route.fillStyle(0xffcd51).fillCircle(221+l.x*.275,5+l.y*.275,2);
+        route.lineStyle(1,0xffe2a0).lineBetween(178+prev.x*.275,5+prev.y*.275,178+l.x*.275,5+l.y*.275);
+        route.fillStyle(0xffcd51).fillCircle(178+l.x*.275,5+l.y*.275,2);
       }
     }
   }
 
+  private waterRing(x:number,y:number,width:number){
+    this.markers.addAt(this.add.ellipse(x,y-1,width,4,0x142134,.46).setStrokeStyle(.7,0xffe6a7),0);
+  }
+
   private addRipple(x:number){
-    const ring=this.add.ellipse(84+x*.49,92+x%22,13,3).setStrokeStyle(.7,0xffe6a7);
+    const ring=this.add.ellipse(98+x*.42,83+(x*7)%26,13,3).setStrokeStyle(.7,0xffe6a7);
     this.markers.add(ring);
     this.tweens.add({targets:ring,scale:1.65,alpha:0,repeat:-1,duration:1300+x});
   }
@@ -282,7 +279,7 @@ export class JourneyScene extends BaseScene {
         setFlag(this.s,'secret_'+this.id);
         Storage.save(this.s);
         this.refresh();
-        this.say([this.trail.note,'На полях скетчбука зажглась искра. Запас замедления в каждом бою вырос на четверть секунды.']);
+        this.say([this.trail.note,'На полях скетчбука зажглась искра. Запас замедления в каждой волне вырос на четверть секунды.']);
       });
       return;
     }
@@ -294,8 +291,8 @@ export class JourneyScene extends BaseScene {
         this.warned=true;
         this.say(['Начав бой, ты закрепишь Путь Ластика. Даже пощада уже не изменит финал.',
           canRepairKeeper(this.s)
-            ? 'Нажми Esc и открой меню карты. Мастер ещё может вернуть одно воспоминание.'
-            : 'Пробел у Землемера — принять последствия и начать последний бой. Esc — вернуться на карту.']);
+            ? inputHint('Нажми Esc и открой меню карты. Мастер ещё может вернуть одно воспоминание.','Нажми «Карта», затем «Меню». Мастер ещё может вернуть одно воспоминание.')
+            : inputHint('Пробел у Землемера — принять последствия и начать последний бой. Esc — вернуться на карту.','Нажми «Осмотр» у Землемера, чтобы начать последний бой, или вернись на карту.')]);
         return;
       }
       this.go('Battle',{enemy,returnTo:'Journey',returnData:{id:this.id,enemy,pos:[this.hero.x,this.hero.y]}});
@@ -308,7 +305,7 @@ export class JourneyScene extends BaseScene {
       this.float=this.add.rectangle(96,94,3,13,0xffffff);
       this.fishing=this.pinToScreen(this.add.container(0,0,[bar,zone,this.float]).setDepth(75));
       this.tweens.add({targets:this.float,x:224,duration:this.zone.duration,yoyo:true,repeat:-1});
-      this.hint.setText('Пробел или щелчок — подсечь     ·     Esc — убрать удочку');
+      this.hint.setText(inputHint('Пробел или щелчок — подсечь     ·     Esc — убрать удочку','Коснись экрана, когда поплавок будет в золотой полосе'));
       return;
     }
     if(this.id===6){
@@ -331,7 +328,7 @@ export class JourneyScene extends BaseScene {
       },130,'Куда ушёл Олень?');
       return;
     }
-    const q=puzzle(this.id,i,this.s.completed[i]==='erase');
+    const q=puzzle(this.id,i,this.s.completed[this.id===5?i+1:i]==='erase');
     this.say([q.clue],()=>this.menu.show(q.options,pick=>{
       if(pick===q.answer){
         if(this.id===8 && i===7){
@@ -397,12 +394,14 @@ export class JourneyScene extends BaseScene {
       this.cameras.main.centerOn(160,90+Math.max(0,h.y-147));
     }else if(h.anims.isPlaying)h.stop();
     const spot=this.near();
+    if(this.destination?.index===-1 && spot===this.destination) this.path=[];
     if(this.destination && !this.path.length){
       const dest=this.destination;
       this.destination=undefined;
       if(spot===dest){this.interact();return;}
     }
     const below=this.spots.some(p=>p.y>h.y+18 && p.index!==-2);
-    this.hint.setText((spot?'Пробел  ·  '+spot.label:below?'Есть следы ниже  ↓    ·    Стрелки или щелчок':'Стрелки  ·  идти     Щелчок по метке  ·  осмотреть')+'     ·     Esc  Карта');
+    this.hint.setText(inputHint((spot?'Пробел  ·  '+spot.label:below?'Ещё метки ниже  ↓    ·    Стрелки или щелчок':'Стрелки  ·  идти     Щелчок по метке  ·  осмотреть')+'     ·     Esc  Карта',
+      spot?'Осмотр  ·  '+spot.label:below?'Коснись метки   ·   Ещё метки ниже  ↓':'Веди джойстик или коснись метки'));
   }
 }

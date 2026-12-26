@@ -1,8 +1,10 @@
+import { inputHint } from '../ui/touch';
 import { loadArt } from '../art/loadArt';
 import { arch } from '../data/drawing';
 import Phaser from 'phaser';
 import { BaseScene } from './BaseScene';
-import { ARCH_STEP, BANK, FIRST_ARCH } from '../art/bridge';
+import { ensureSketch, revealSpan } from '../art/bridge';
+import { ARCH_CENTERS, BANK, WATERLINE, RAIL_TOP } from '../art/viaduct';
 import { P, hex } from '../art/palette';
 import { STOPS, opening, ending, restored, resolveBridgeFight } from '../data/bridge';
 import { Session, Storage } from '../state/storage';
@@ -29,27 +31,13 @@ export class BridgeScene extends BaseScene {
   private flag(key: string): boolean { return hasFlag(Session.save!, 'bridge_' + key); }
 
   private prepareBridge() {
-    if (this.textures.exists('bridge_sketch')) return;
+    ensureSketch(this.textures);
     const party=this.textures.get('companions');
+    if (party.has('train')) return;
     const unit=party.getSourceImage().width/500;
     party.add('train',0,0,Math.round(310*unit),Math.round(500*unit),Math.round(112*unit));
-    const source=this.textures.get('viaduct').getSourceImage() as HTMLImageElement;
-    const grey=this.textures.createCanvas('bridge_sketch',source.width,source.height)!;
-    const ctx=grey.getContext();
-    ctx.drawImage(source,0,0);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(source.width*.234,source.height*.248,source.width*.535,source.height*.45);
-    ctx.clip();
-    ctx.filter='grayscale(1) contrast(.58) brightness(1.5)';
-    ctx.drawImage(source,0,0);
-    ctx.filter='none';
-    ctx.fillStyle='#18294155';
-    ctx.rotate(-Math.PI/4);
-    for(let x=-source.height;x<source.width;x+=9)ctx.fillRect(x,0,1,source.height*3);
-    ctx.restore();
-    grey.refresh();
   }
+
 
   preload() { loadArt(this, 'companions','viaduct'); }
 
@@ -74,22 +62,23 @@ export class BridgeScene extends BaseScene {
       if (this.flag('span' + i)) this.reveal(i);
       if (this.flag(f.enemy) && f.enemy !== 'rail') return;
       const key=f.enemy==='rail'?'keeper_rail':'boss_'+f.enemy, size=f.enemy==='rail'?40:36;
-      this.add.ellipse(f.foeX,BANK-1,21,4,0x081123,.55).setDepth(2);
       const sprite=this.add.sprite(f.foeX,BANK,key,this.flag(f.enemy)?'happy':'idle')
         .setDisplaySize(size,size).setOrigin(.5,1).setDepth(3);
       if(!this.flag(f.enemy))sprite.play(key+'-rest');
+      this.groundShadow(sprite, 21);
     });
     for (let i = 0; i < 10; i++) {
-      const glint = this.add.rectangle(144 + i * 7 % 35, 101 + i * 9 % 29, 2 + i % 5, 1, 0xffdfa7, .65).setDepth(2);
+      const glint = this.add.rectangle(42 + i * 79 % 230, WATERLINE + 4 + i * 9 % 21, 2 + i % 5, 1, 0xffdfa7, .65).setDepth(2);
       this.tweens.add({ targets: glint, x: glint.x + 5, alpha: 0, duration: 710 + i * 103, yoyo: true, repeat: -1 });
     }
     this.hero = this.add.sprite(foe ? foe.foeX - 23 : 18, BANK, this.heroTexture, 'right0').setOrigin(.5, 1).setDepth(4);
-    this.panel(5,4,168,16,P.ink,P.gold,.86);
-    this.text(11, 8, '05   /   Токаревка  ·  Мост через Красную', { size: 7, color:P.paper, shadow: P.ink });
-    this.add.rectangle(0, 164, 320, 16, hex(P.ink), .93).setOrigin(0);
-    this.hint = this.text(160, 172, '', { size: 6, origin: [.5, .5] });
-    this.marker = this.text(0, 120, '▼', { size: 8, color: P.gold, origin: [.5, 1], shadow: P.ink }).setDepth(5);
-    this.tweens.add({ targets: this.marker, y: 124, yoyo: true, repeat: -1, duration: 550 });
+    this.groundShadow(this.hero, 12);
+    this.panel(5,4,168,16,P.ink,P.gold,.86).setDepth(6);
+    this.text(11, 8, '05   /   Токаревка  ·  Мост через Красную', { size: 7, color:P.paper, shadow: P.ink }).setDepth(7);
+    this.add.rectangle(0, 164, 320, 16, hex(P.ink), .93).setOrigin(0).setDepth(6);
+    this.hint = this.text(160, 172, '', { size: 6, origin: [.5, .5] }).setDepth(7);
+    this.marker = this.text(0, 126, '▼', { size: 8, color: P.gold, origin: [.5, 1], shadow: P.ink }).setDepth(5);
+    this.tweens.add({ targets: this.marker, y: 130, yoyo: true, repeat: -1, duration: 550 });
     this.dialog = new DialogBox(this);
     this.choice = new ChoiceBox(this);
     this.game.events.on(Phaser.Core.Events.BLUR, this.release, this);
@@ -134,18 +123,15 @@ export class BridgeScene extends BaseScene {
   }
 
   private reveal(i: number, animate = false): void {
-    const center = FIRST_ARCH + (i + 1) * ARCH_STEP;
     if (i === 2) {
-      this.train = this.add.image(90, 26, 'companions','train').setDisplaySize(117,26).setOrigin(0).setDepth(1).setAlpha(.83);
+      this.train = this.add.image(90, RAIL_TOP-25, 'companions','train').setDisplaySize(117,26).setOrigin(0).setDepth(1);
       if (animate) {
         this.train.x = -120;
         Sfx.train();
         this.tweens.add({ targets: this.train, x: 90, duration: 1900, ease: 'Sine.easeOut' });
       }
     }
-    const section = this.add.image(0, 0, 'viaduct').setOrigin(0).setDisplaySize(320,180);
-    const k=section.width/320;
-    section.setCrop(Math.floor((center-ARCH_STEP/2)*k)-1,0,Math.ceil(ARCH_STEP*k)+3,section.height);
+    const section = revealSpan(this,i);
     if (animate) {
       section.setAlpha(0);
       this.tweens.add({ targets: section, alpha: 1, duration: 700 });
@@ -165,7 +151,7 @@ export class BridgeScene extends BaseScene {
         paper.destroy(); label.destroy(); clue.destroy();
         if (pick !== stop.answer) { Sfx.deny(); this.talk([stop.retry]); return; }
         this.busy=true;
-        this.pencil.start('Токаревка   /   Свод '+(i+1)+' из 3',arch(FIRST_ARCH+(i+1)*ARCH_STEP),()=>{
+        this.pencil.start('Токаревка   /   Свод '+(i+1)+' из 3',arch(ARCH_CENTERS[i+1]),()=>{
           setFlag(save,'bridge_span'+i);
           Storage.save(save);
           this.reveal(i,true);
@@ -187,8 +173,8 @@ export class BridgeScene extends BaseScene {
     const sketchNext = stop && (!foe || stop.x < foe.foeX);
     this.marker.setVisible(!!sketchNext).setX(stop?.x ?? 0);
     this.hint.setVisible(true).setText(sketchNext && stop.x - next <= 14
-      ? 'Пробел — открыть скетчбук'
-      : `← →  По берегу     ·     Арки в цвете  ${count + 2}/5     ·     Esc  Карта`);
+      ? inputHint('Пробел — открыть билет','Нажми «Билет»')
+      : `← →  По берегу     ·     Восстановлено  ${count}/${STOPS.length}   ·   В цвете  ${count + ARCH_CENTERS.length - STOPS.length}/${ARCH_CENTERS.length}     ·     ${inputHint("Esc  Карта","Карта")}`);
     if (foe && Math.abs(next - foe.foeX) < 18) {
       this.busy = true; this.release(); Sfx.alert();
       this.go('Battle', { enemy: foe.enemy, returnTo: 'Bridge', returnData: { enemy: foe.enemy } }, 450);

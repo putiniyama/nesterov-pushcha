@@ -1,3 +1,4 @@
+import { inputHint } from './touch';
 import type Phaser from 'phaser';
 import type {BaseScene} from '../scenes/BaseScene';
 import {Trial,mapPoint,offsets,signs,laneY,strikeTime,stopTime,trials} from '../data/combat';
@@ -32,7 +33,7 @@ export class TrialView {
         if(t.inTime)g.lineStyle(2,gold,.38).strokeCircle(42,31,14);
         if(t.kind==='stamp'){
           g.lineStyle(1.7,status).strokeCircle(42,31,r);
-          if(t.result===undefined)this.cue.setText(t.inTime?'ПРОБЕЛ':'Смотри на круг');
+          if(t.result===undefined)this.cue.setText(t.inTime?inputHint('ПРОБЕЛ','Печать'):'Смотри на круг');
         }else{
           for(const [a,b] of offsets)for(let j=6;j<30;j+=4)g.fillStyle(line).fillRect(42+a*j,31+b*j,1,1);
           const [a,b]=offsets[t.target];

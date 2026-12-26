@@ -18,25 +18,25 @@ export type Rect = [number, number, number, number];
 export const PY = {
   start: { x: 22, y: 186 },
   gadfly: { x: 214, y: 264 },
-  saddle: { x: 206, y: 100 },
+  saddle: { x: 218, y: 116 },
   stallion: { x: 588, y: 160 },
   apple: { x: 114, y: 250 },
   trough: { x: 196, y: 214 },
-  door: { x: 99, y: 92 },
-  plate: { x: 132, y: 92 },
+  door: { x: 148, y: 92 },
+  plate: { x: 172, y: 92 },
   hay: { x: 572, y: 262 },
 };
 
 /** Где можно ходить: вся поляна, кроме кромки леса сверху и кустов снизу. */
-export const FLOOR: Rect = [0, 58, PY_W, 236];
+export const FLOOR: Rect = [0, 92, PY_W, 198];
 
 /** Загон: внутри табун. Калитка — в левой стенке. */
-export const PADDOCK = { x: 250, y: 112, w: 220, h: 120, gateTop: 152, gateBot: 192 };
+export const PADDOCK = { x: 250, y: 128, w: 220, h: 104, gateTop: 152, gateBot: 192 };
 
 /** Четыре коня и масть, которую им надо вернуть (по порядку: рыжий, гнедой, вороной, серый в яблоках). */
 export const HORSES = [
-  { x: 300, y: 152 },
-  { x: 404, y: 144 },
+  { x: 300, y: 162 },
+  { x: 404, y: 163 },
   { x: 334, y: 210 },
   { x: 428, y: 204 },
 ];
@@ -46,7 +46,7 @@ export const TRACES = [
   { x: 44, y: 132 },
   { x: 152, y: 284 },
   { x: 372, y: 272 },
-  { x: 528, y: 76 },
+  { x: 528, y: 112 },
 ];
 
 export interface PProp { key: string; x: number; y: number; solid?: [number, number] }
@@ -57,23 +57,20 @@ export const PY_PROPS: PProp[] = [
   { key: 'py_rail', x: PY.saddle.x, y: PY.saddle.y + 2, solid: [30, 3] },
   { key: 'py_hay', x: PY.hay.x, y: PY.hay.y, solid: [26, 5] },
   { key: 'op_sign', x: 40, y: 208, solid: [4, 3] },
-  { key: 'op_tree', x: 300, y: 62, solid: [8, 5] },
-  { key: 'op_pine', x: 476, y: 62, solid: [6, 4] },
-  { key: 'op_tree', x: 624, y: 64, solid: [8, 5] },
-  { key: 'op_bush', x: 262, y: 298 },
-  { key: 'op_bush', x: 486, y: 298 },
-  { key: 'op_bush', x: 612, y: 296 },
+  { key: 'op_bush', x: 262, y: 298, solid: [23, 12] },
+  { key: 'op_bush', x: 486, y: 298, solid: [23, 12] },
+  { key: 'op_bush', x: 612, y: 296, solid: [23, 12] },
   { key: 'op_stump', x: 470, y: 270, solid: [8, 3] },
-  { key: 'op_rock', x: 30, y: 274, solid: [8, 3] },
+  { key: 'op_rock', x: 30, y: 274, solid: [18, 6] },
 ];
 
 /** Куда нельзя зайти: конюшня и изгородь загона (кроме калитки). */
 export function pyWalls(): Rect[] {
   const { x, y, w, h, gateTop, gateBot } = PADDOCK;
   return [
-    [24, 58, 152, 34], // конюшня
-    [x, y - 4, w, 4], // верх изгороди
-    [x, y + h - 4, w, 4], // низ
+    [x - 18, gateTop, 20, 10], // створка открытой калитки
+    [x, y - 14, w, 14], // верх изгороди
+    [x, y + h - 14, w, 14], // низ
     [x + w - 4, y - 4, 4, h], // правая стенка
     [x, y - 4, 4, gateTop - y + 4], // левая — над калиткой
     [x, gateBot, 4, y + h - gateBot], // левая — под калиткой
@@ -87,7 +84,7 @@ export const PY_LOOKS: { key: string; x: number; y: number; r: number }[] = [
   { key: 'sign', x: 40, y: 206, r: 12 },
   { key: 'hay', x: PY.hay.x, y: PY.hay.y, r: 20 },
   { key: 'apple', x: 98, y: 242, r: 14 },
-  { key: 'forest', x: 380, y: 62, r: 40 },
+  { key: 'stable', x: 380, y: 94, r: 40 },
 ];
 
 // ---------- кони ----------
@@ -103,7 +100,7 @@ export const COATS: Coat[] = [
 ];
 export const COAT_NAMES = ['рыжий', 'гнедой', 'вороной', 'серый в яблоках'];
 /** Цвет следа на траве (и масти в тексте). */
-export const TRACE_COLORS = [P.hair, P.bag, P.ink3, P.fogLight];
+export const TRACE_COLORS = COATS.map(coat => coat.body);
 
 export const SKETCH: Coat = { body: P.paper, shade: P.paperDark, mane: P.pencil, legs: P.paper, line: P.pencil };
 /** Вожак до пощады: серый, выцветший. */
@@ -281,7 +278,7 @@ export function appleTreeGrid(): PixelGrid {
         if (hash(cx + x, cy + y, 84) > 0.9) col = P.grass2;
         g.set(cx + x, cy + y, col);
       }
-  for (const [x, y] of [[13, 14], [27, 11], [22, 22], [9, 22]]) g.rect(x, y, 2, 2, P.paperDark); // серые яблоки
+  for (const [x, y] of [[13, 14], [27, 11], [22, 22], [9, 22]]) g.rect(x, y, 2, 2, P.red); // спелые яблоки
   return g.outline(P.ink3);
 }
 
@@ -366,7 +363,7 @@ export function drawPolyana(): HTMLCanvasElement {
     const cy = 186 - Math.max(0, x - 160) * 0.1;
     for (let y = Math.round(cy - 5); y <= Math.round(cy + 5); y++) if (hash(x, y, 90) > 0.2) px(ctx, x, y, y === Math.round(cy - 5) ? P.dirtDark : P.dirt);
   }
-  for (let y = 92; y < 182; y++) for (let x = 92; x < 106; x++) if (hash(x, y, 91) > 0.25) px(ctx, x, y, P.dirt);
+  for (let y = PY.door.y; y < 187; y++) for (let x = PY.door.x-6; x < PY.door.x+7; x++) if (hash(x, y, 91) > 0.25) px(ctx, x, y, P.dirt);
 
   // левая и правая стенки загона — сразу на фоне (горизонтальные — отдельными картинками)
   for (const vx of [pd.x, pd.x + pd.w - 4])

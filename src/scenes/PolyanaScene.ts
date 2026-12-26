@@ -53,6 +53,7 @@ export class PolyanaScene extends BaseScene {
   private stallion?: Phaser.GameObjects.Sprite;
   private pickups: Pickup[] = [];
   private herdText!: Phaser.GameObjects.Text;
+  private jumpHeight = 0;
   private stallionArmed = true;
   private ret?: Return;
   /** Блёклый, который уже идёт на Нику (красный контур). */
@@ -79,6 +80,7 @@ export class PolyanaScene extends BaseScene {
     this.stallion = undefined;
     this.pickups = [];
     this.stallionArmed = true;
+    this.jumpHeight = 0;
     this.chaser = undefined;
 
     // мир
@@ -96,6 +98,7 @@ export class PolyanaScene extends BaseScene {
       const img = this.add.image(h.x, h.y, this.flag(`polyana_horse${i}`) ? `py_horse${i}` : 'py_horse_sketch').setOrigin(0.5, 1).setDepth(h.y);
       if (i % 2) img.setFlipX(true);
       this.horses.push(img);
+      this.groundShadow(img, 24, () => img.depth);
       this.solids.push([h.x - 11, h.y - 4, 22, 4]);
       // кони переминаются с ноги на ногу
       this.time.addEvent({ delay: 1800 + i * 430, loop: true, callback: () => { if (Math.random() < 0.35) this.tweens.add({ targets: img, y: '-=1', duration: 140, yoyo: true }); } });
@@ -106,6 +109,7 @@ export class PolyanaScene extends BaseScene {
     const spr = this.add.sprite(PY.stallion.x, PY.stallion.y, 'keeper_stallion', st ? 'happy' : 'idle').setDisplaySize(55,55).setOrigin(0.5, 1).setDepth(PY.stallion.y);
     if(!st)spr.play('keeper_stallion-rest');
     this.stallion = spr;
+    this.groundShadow(spr, 34, () => spr.y + this.jumpHeight);
     this.solids.push([PY.stallion.x - 14, PY.stallion.y - 4, 28, 4]);
     if (!st) this.time.addEvent({ delay: 2600, loop: true, callback: () => { if (!this.busy && Math.random() < 0.5) this.paw(); } });
 
@@ -120,6 +124,7 @@ export class PolyanaScene extends BaseScene {
       const spr = this.add.sprite(pos.x, pos.y - (id === 'saddle' ? 4 : 0), 'boss_'+id, 'idle').setOrigin(0.5, 1).setDepth(pos.y + 3);
       spr.setScale(.5).play('boss_'+id+'-rest');
       this.foes[id] = spr;
+      if (id !== 'saddle') this.groundShadow(spr, 21);
     }
 
     // что можно подобрать
@@ -130,10 +135,12 @@ export class PolyanaScene extends BaseScene {
     const start = this.ret ? { x: this.ret.x, y: this.ret.y } : PY.start;
     this.dir = 'right';
     this.nika = this.add.sprite(start.x, start.y, this.heroTexture, `${this.dir}0`).setOrigin(0.5, 1).setDepth(start.y);
+    this.groundShadow(this.nika, 12);
     if (s.guide.present) {
       const birdY=start.x<34?start.y-12:start.y + 2;
       this.stork = this.add.sprite(Math.max(12,start.x-21),birdY,'stork','idle')
         .setOrigin(.5,1).setFlipX(true).setDepth(birdY).play('stork-idle');
+      this.groundShadow(this.stork, 11);
     }
 
     const cam = this.cameras.main;
@@ -183,7 +190,7 @@ export class PolyanaScene extends BaseScene {
   private refreshHerd(): void {
     const n = this.painted();
     const colors = TRACES.map((_, i) => (this.flag(`polyana_trace${i}`) && !this.flag(`polyana_horse${i}`) ? 1 : 0) as number).reduce((a, b) => a + b, 0);
-    this.herdText.setText(n < HORSES.length && (n > 0 || colors > 0) ? `кони в цвете: ${n}/4${colors ? `  · цветов: ${colors}` : ''}` : '');
+    this.herdText.setText(n < HORSES.length && (n > 0 || colors > 0) ? `кони в цвете: ${n}/4${colors ? `  · следов: ${colors}` : ''}` : '');
   }
 
   // ---------- ввод ----------
@@ -280,11 +287,11 @@ export class PolyanaScene extends BaseScene {
     if (!target || (acc < 21 && this.trail.length < 180)) return;
     const d = Math.hypot(target.x - s.x, target.y - s.y);
     if (d < 0.5) { s.play('stork-idle', true); return; }
-    s.play('stork-walk', true);
     const step = Math.min(d, SPEED * 1.05 * dt);
     const vx = ((target.x - s.x) / d) * step;
     s.x += vx;
     s.y += ((target.y - s.y) / d) * step;
+    s.play(this.canStand(s.x,s.y) ? 'stork-walk' : 'stork-fly', true);
     if (Math.abs(vx) > 0.05) s.setFlipX(vx > 0);
     s.setDepth(s.y - 1);
   }
@@ -425,7 +432,7 @@ export class PolyanaScene extends BaseScene {
     Sfx.sketch();
     this.sparkles(p.x, p.y - 4, 8, TRACE_COLORS[i]);
     this.refreshHerd();
-    const seq: Seq = [[NARR, [POLYANA.trace.replace('{coat}', COAT_NAMES[i])]]];
+    const seq: Seq = [[NARR, [POLYANA.trace.replace('{coat}', COAT_NAMES[i][0].toUpperCase()+COAT_NAMES[i].slice(1))]]];
     if (!this.flag('polyana_trace_first')) {
       setFlag(this.s, 'polyana_trace_first');
       this.save();
@@ -452,15 +459,13 @@ export class PolyanaScene extends BaseScene {
     const fill = (lines: string[]) => lines.map((l) => l.replace('{coat}', coat));
     if (this.flag(`polyana_horse${i}`)) { this.look(fill(POLYANA.horseDone)); return; }
     if (!this.flag(`polyana_trace${i}`)) {
-      // хоть один цвет уже есть — подсказываем, какой нужен этому коню
-      const any = TRACES.some((_, k) => this.flag(`polyana_trace${k}`));
-      this.look(any ? fill(POLYANA.horseNeed) : POLYANA.horseNeedNone);
+      this.look(fill(POLYANA.horseNeed));
       return;
     }
     this.busy=true;
     this.standStill();
     this.held.clear();
-    this.pencil.start('Подкова   /   '+coat,sketches.hoof,()=>this.paintHorse(i),()=>{this.busy=false;});
+    this.pencil.start('Подкова   /   '+coat,sketches.hoof,()=>this.paintHorse(i),()=>{this.busy=false;},true,TRACE_COLORS[i]);
   }
 
   /** Ника дорисовывает коня его мастью. Последний конь — просыпается вожак. */
@@ -505,7 +510,7 @@ export class PolyanaScene extends BaseScene {
       // в загоне — справа от Ники (со стороны холма); кони потом расступятся (makeRoom)
       return {
         x: Phaser.Math.Clamp(nx + 34, pd.x + 24, pd.x + pd.w - 30),
-        y: Phaser.Math.Clamp(ny, pd.y + 16, pd.y + pd.h - 6),
+        y: Phaser.Math.Clamp(ny, pd.y + 16, pd.y + pd.h - 16),
       };
     }
     // сначала — со стороны холма (справа), чтобы вожак не перелетал через Нику
@@ -516,7 +521,7 @@ export class PolyanaScene extends BaseScene {
     for (const [dx, dy] of offs) {
       const x = nx + dx, y = ny + dy;
       if (inside !== this.inPaddock(x, y)) continue;
-      if (inside && (x < pd.x + 18 || x > pd.x + pd.w - 18 || y < pd.y + 16 || y > pd.y + pd.h - 6)) continue;
+      if (inside && (x < pd.x + 18 || x > pd.x + pd.w - 18 || y < pd.y + 16 || y > pd.y + pd.h - 16)) continue;
       const [rx, ry, rw, rh] = FLOOR;
       if (x - 14 < rx || x + 14 > rx + rw || y - 4 < ry || y > ry + rh) continue;
       if (hits(x, y)) continue;
@@ -529,7 +534,7 @@ export class PolyanaScene extends BaseScene {
   /** Кони, которые стоят на месте вожака, расступаются вверх или вниз. */
   private makeRoom(spot: { x: number; y: number }, animate: boolean): void {
     const pd = PADDOCK;
-    const top = pd.y + 18, bot = pd.y + pd.h - 6;
+    const top = pd.y + 18, bot = pd.y + pd.h - 16;
     this.horses.forEach((img) => {
       if (Math.abs(img.x - spot.x) >= 44 || Math.abs(img.y - spot.y) >= 24) return;
       // вперёд (вниз) хватает и полшага; назад — на рост вожака, иначе он загородит коня
@@ -552,7 +557,7 @@ export class PolyanaScene extends BaseScene {
     const pd = PADDOCK;
     const ex = pd.x + pd.w + 18;
     const inside = this.inPaddock(spot.x, spot.y);
-    const midY = inside ? Phaser.Math.Clamp(spot.y, pd.y + 14, pd.y + pd.h - 6) : spot.y;
+    const midY = inside ? Phaser.Math.Clamp(spot.y, pd.y + 14, pd.y + pd.h - 16) : spot.y;
     st.setFlipX(false).play('keeper_stallion-trot-idle');
     Sfx.hoof();
     this.tweens.add({
@@ -572,7 +577,8 @@ export class PolyanaScene extends BaseScene {
           from: 0, to: 1, duration: 520, ease: 'Linear',
           onUpdate: (tw) => {
             const t = tw.getValue() ?? 0;
-            st.setPosition(x0 + (spot.x - x0) * t, y0 + (spot.y - y0) * t - Math.sin(t * Math.PI) * 22);
+            this.jumpHeight = Math.sin(t * Math.PI) * 22;
+            st.setPosition(x0 + (spot.x - x0) * t, y0 + (spot.y - y0) * t - this.jumpHeight);
             st.stop().setFrame(t<.4?'ready':'cast');
           },
           onComplete: () => { st.setFrame('idle').setDepth(spot.y); Sfx.hoof(); this.cameras.main.shake(150, 0.003); done(); },
@@ -597,14 +603,15 @@ export class PolyanaScene extends BaseScene {
     };
     if (!this.inPaddock(st.x, st.y)) { goHill(); return; }
     st.setFlipX(true);
-    const x0 = st.x, y0 = st.y, ty = Phaser.Math.Clamp(y0, pd.y + 14, pd.y + pd.h - 6);
+    const x0 = st.x, y0 = st.y, ty = Phaser.Math.Clamp(y0, pd.y + 14, pd.y + pd.h - 16);
     Sfx.whoosh();
     st.setDepth(PADDOCK.y + PADDOCK.h + 5);
     this.tweens.addCounter({
       from: 0, to: 1, duration: 620, ease: 'Linear',
       onUpdate: (tw) => {
         const t = tw.getValue() ?? 0;
-        st.setPosition(x0 + (ex - x0) * t, y0 + (ty - y0) * t - Math.sin(t * Math.PI) * 22);
+        this.jumpHeight = Math.sin(t * Math.PI) * 22;
+        st.setPosition(x0 + (ex - x0) * t, y0 + (ty - y0) * t - this.jumpHeight);
       },
       onComplete: () => { Sfx.hoof(); goHill(); },
     });
@@ -636,7 +643,7 @@ export class PolyanaScene extends BaseScene {
   private herdCheer(): void {
     this.horses.forEach((img, i) => {
       this.time.delayedCall(i * 160, () => {
-        const base = img.y; // конь мог расступиться — прыгает там, где стоит
+        const base = img.depth; // конь мог расступиться — прыгает там, где стоит
         img.setFlipX(!img.flipX);
         this.tweens.add({ targets: img, y: base - 5, duration: 160, yoyo: true, repeat: 2, ease: 'Quad.easeOut', onComplete: () => img.setY(base) });
       });
@@ -817,6 +824,7 @@ export class PolyanaScene extends BaseScene {
   private addPickup(id: string, x: number, y: number, key: string): void {
     const img = this.add.image(x, y, key).setOrigin(0.5, 1).setDepth(y - 1);
     this.pickups.push({ id, x, y, img, glint: this.glint(x + 3, y - 8) });
+    this.groundShadow(img, img.displayWidth*.85, () => y);
   }
 
   private glint(x: number, y: number): Phaser.GameObjects.Image {

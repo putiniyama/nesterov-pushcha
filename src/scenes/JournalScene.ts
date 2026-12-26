@@ -1,3 +1,4 @@
+import { inputHint } from '../ui/touch';
 import { loadArt } from '../art/loadArt';
 import { BaseScene } from './BaseScene';
 import { Session } from '../state/storage';
@@ -5,8 +6,8 @@ import { hasFlag, isBadRoute } from '../state/GameState';
 import { ITEMS } from '../data/items';
 import { LOCATIONS } from '../data/locations';
 import { chapterArt } from '../art/storybook';
-import { chapterStatus } from '../data/route';
-import { notes, memorySkills, shield } from '../data/memory';
+import { chapterHint, chapterStatus } from '../data/route';
+import { albumNote, memorySkills, shield } from '../data/memory';
 import { trails, secretNotes } from '../data/trails';
 import { P } from '../art/palette';
 import { Sfx } from '../ui/sfx';
@@ -46,7 +47,7 @@ export class JournalScene extends BaseScene {
     const stats = this.text(171,90,'Память '+s.memory+'    Пустота '+s.emptiness+'    Сила +'+s.power+'%',{size:6.6,color:red});
     const skills = this.text(171,102,[
       'Щиты '+shields+'/9     Тайники '+secretNotes(s).length+'/4',
-      'Замедление на C   '+seconds+' с',
+      'Замедление на C   '+seconds+' с за волну',
       skill.recover ? 'Без ран   +3 здоровья за ход' : 'Лечение откроется при 9 памяти.',
       isBadRoute(s) || hasFlag(s,'locked_eraser') ? 'Сейчас ты на пути Ластика.' : 'Ты сохраняешь память мест.',
     ].join('\n'),{size:6.5,wrap:127,lineSpacing:1,color:ink});
@@ -59,7 +60,7 @@ export class JournalScene extends BaseScene {
     const contents = this.text(22,41,inventory.join('\n') || 'Рюкзак пуст',{size:6.8,color:ink,lineSpacing:2});
     const rules = this.text(171,40,[
       'На 3 и 15 единицах памяти растёт запас замедления. Каждый тайник даёт ещё 0,25 с.',
-      'После трёх встреч доля Пустоты выше 30% ведёт к пути Ластика. Если развеять босса, путь меняется сразу.',
+      'После трёх встреч доля Пустоты выше 30% ведёт к пути Ластика. Развеянная тень Хранителя сразу меняет путь.',
     ].join('\n\n'),{size:6.7,wrap:126,color:ink,lineSpacing:1});
     const pages = s.unlocked+2;
     const render = () => {
@@ -77,13 +78,16 @@ export class JournalScene extends BaseScene {
       const info = chapterStatus(s,page);
       place.setText('0'+(page+1)+'   '+loc.name);
       image.setTexture(...chapterArt(page)).setDisplaySize(125,69);
-      note.setText(shield(s,page) ? notes[page] : 'Здесь будет моя запись. Нужно собрать рисунок в альбоме.');
+      const secret = hasFlag(s,'secret_'+page) ? trails[page]?.note :
+        page===0 && hasFlag(s,'feather_sketch') ? 'Белое перо с чёрным кончиком. Тимофей узнал его сразу.' : undefined;
+      const erased=s.completed[page]==='erase';
+      note.setText(shield(s,page) || erased ? albumNote(s,page) :
+        secret || 'Здесь будет моя запись. Нужно собрать рисунок в альбоме.');
       status.setText(info.objective || info.status);
-      const secret = hasFlag(s,'secret_'+page) ? trails[page]?.note : undefined;
-      detail.setText(secret || (page===0 && hasFlag(s,'feather_sketch') ? 'Белое перо с чёрным кончиком. Тимофей узнал его сразу.' :
-        !s.completed[page] ? (page===0 && (!s.guide.present || hasFlag(s,'opushka_training')) ? 'Выйди к карте по тропе справа' : loc.task)+'. '+(shield(s,page)?'Щит примет первый удар в каждом бою.':'Собери рисунок для защиты в бою.') :
-        s.completed[page]==='erase' ? 'Краски на месте. Вместе с тенью исчезло одно воспоминание.' :
-        'Цвет вернулся. Выбери это место на карте и нажми R, чтобы заглянуть туда снова.'));
+      const protection=shield(s,page)?'Щит примет первый удар в каждом бою.':'Собери рисунок для защиты в бою.';
+      detail.setText(!s.completed[page] ? chapterHint(s,page)+'. '+protection :
+        erased ? 'Краски на месте. Вместе с тенью исчезло одно воспоминание.' :
+        secret || (page===8?'Маршрут восстановлен.':'Цвет вернулся. Выбери это место на карте и нажми R, чтобы заглянуть туда снова.'));
 
     };
     const turn = (d:number) => {
@@ -97,7 +101,7 @@ export class JournalScene extends BaseScene {
     };
     link(58,'←  Назад',()=>turn(-1));
     link(262,'Дальше  →',()=>turn(1));
-    this.text(301,4,'Esc   Карта',{size:7,origin:[1,0]}).setInteractive({useHandCursor:true}).on('pointerdown',()=>this.go('Map'));
+    this.text(301,4,inputHint('Esc   Карта','Карта'),{size:7,origin:[1,0]}).setInteractive({useHandCursor:true}).on('pointerdown',()=>this.go('Map'));
     render();
     this.onKey((a,e)=>{
       if (e.repeat) return;

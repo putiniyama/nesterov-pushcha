@@ -9,7 +9,7 @@ import { isShadow } from '../data/shadows';
 import { enemyGrid, residentGrid } from '../art/enemyFrames';
 import { edge, enemyFrames, heroFrames, type Frame } from '../art/spriteInk';
 import { nikaBattle, storkBattle } from '../art/partyFrames';
-import { keepers } from '../data/journey';
+import { chapters, keepers } from '../data/journey';
 import Phaser from 'phaser';
 import { PixelGrid } from '../art/pixels';
 import { detailTerrain } from '../art/detailTerrain';
@@ -23,7 +23,7 @@ import { drawOpushka, treeGrid, pineGrid, bushGrid, stumpGrid, rockGrid, logGrid
 import { rustBullet, arrowBullet, dustBullet, featherBullet, puffBullet, flakeBullet, crumbBullet, beakBullet, birdBullet } from '../art/enemies';
 import { drawTower, drawStepsCanvas, GAPS, nestGrid, branchGrid, oilGrid, toolboxGrid, benchGrid, lampGrid } from '../art/tower';
 import {
-  drawPolyana, fenceCanvas, PADDOCK, horseGrid, COATS, SKETCH,
+  PY, drawPolyana, fenceCanvas, PADDOCK, horseGrid, COATS, SKETCH,
   traceGrid, appleTreeGrid, appleGrid, troughGrid, railGrid, hayGrid,
   blotBullet, dropBullet, stirrupBullet, reinBullet, hoofBullet, leapBullet, herdBullet, fenceBullet, coltGrid,
 } from '../art/polyana';
@@ -172,6 +172,8 @@ export class BootScene extends Phaser.Scene {
         if(s.current===1)s.flags.push('tower_compass','tower_oil');
         if(s.current===2)s.flags.push('polyana_name','polyana_apple');
         if(s.current===3)s.flags.push('ponds_poem');
+        if(s.current===4)s.flags.push('bridge_span0','bridge_span1','bridge_span2');
+        if(s.current>=5)for(let i=0;i<chapters[s.current-5].count;i++)s.flags.push('page_'+s.current+'_'+i);
         if(s.current>=2)s.items.push('feather');
         if(s.current>=3)s.items.push('horseshoe');
         if(s.current>=4)s.items.push('stamp');
@@ -195,7 +197,7 @@ export class BootScene extends Phaser.Scene {
     const layer=document.createElement('canvas');
     layer.width=w;layer.height=h;
     const ctx=layer.getContext('2d')!;
-    const band=[166,336,212,215][id];
+    const band=[156,336,196,214][id];
     const width=id===0?w/3:w;
     const y=id===1?370:0;
     for(let i=0;i<(id===0?3:1);i++){
@@ -207,12 +209,23 @@ export class BootScene extends Phaser.Scene {
     }
     ctx.globalCompositeOperation='destination-in';
     const blend=ctx.createLinearGradient(0,y,0,y+band);
-    blend.addColorStop(id===0 ? .52 : id===1 ? .25 : .87,'white');
+    if(id===1)blend.addColorStop(0,'transparent');
+    blend.addColorStop(id===0 ? .65 : id===1 ? .25 : .91,'white');
     blend.addColorStop(1,id===1?'white':'transparent');
     ctx.fillStyle=blend;
     ctx.fillRect(0,0,w,h);
     if(id===1)ctx.clearRect(336,0,288,h);
     out.drawImage(layer,0,0);
+    if(id===2){
+      // Табличка на фасаде у левых ворот конюшни.
+      const x=PY.plate.x*2-19, y=PY.plate.y*2-31;
+      out.fillStyle='#3c2120';
+      out.fillRect(x,y,38,16);
+      out.fillStyle='#fcd58a';
+      out.fillRect(x+2,y+2,34,12);
+      out.fillStyle='#915427';
+      for(let i=0;i<6;i++)out.fillRect(x+5+i*5,y+5,3,6);
+    }
     if(id!==1){
       const sun=out.createLinearGradient(0,0,w,h);
       for(let i=0;i<=20;i++)sun.addColorStop(i/20,['#fbb54121','#0a17351a','#ffb54106','#ffe29630','#0a143f1b'][i%5]);

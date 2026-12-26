@@ -15,7 +15,7 @@ export const OP = {
   sign: { x: 62, y: 100 },
   exitX: 946, // дальше — тропинка к водонапорной башне
   exitSign: { x: 912, y: 84 },
-  garden: { x: 604, y: 80, w: 100, h: 34 },
+  garden: { x: 604, y: 80, w: 100, h: 32 },
 };
 
 /** Тропинка: центральная линия и ширина. */
@@ -29,44 +29,46 @@ export interface Prop { key: string; x: number; y: number; solid?: [number, numb
 /** Деревья, кусты, пни. solid — размер «пятна», в которое нельзя зайти (ширина, высота у основания). */
 export const PROPS: Prop[] = [
   // большие деревья по краям поляны
-  { key: 'op_tree', x: 120, y: 62, solid: [8, 5] },
-  { key: 'op_pine', x: 196, y: 58, solid: [6, 4] },
-  { key: 'op_tree', x: 300, y: 64, solid: [8, 5] },
-  { key: 'op_tree', x: 470, y: 60, solid: [8, 5] },
-  { key: 'op_pine', x: 520, y: 66, solid: [6, 4] },
-  { key: 'op_tree', x: 760, y: 62, solid: [8, 5] },
-  { key: 'op_pine', x: 840, y: 60, solid: [6, 4] },
+  { key: 'op_tree', x: 120, y: 74, solid: [8, 5] },
+  { key: 'op_pine', x: 196, y: 74, solid: [6, 4] },
+  { key: 'op_tree', x: 300, y: 74, solid: [8, 5] },
+  { key: 'op_tree', x: 470, y: 74, solid: [8, 5] },
+  { key: 'op_pine', x: 520, y: 74, solid: [6, 4] },
+  { key: 'op_tree', x: 760, y: 74, solid: [8, 5] },
+  { key: 'op_pine', x: 840, y: 74, solid: [6, 4] },
   { key: 'op_tree', x: 236, y: 172, solid: [8, 5] },
   { key: 'op_pine', x: 410, y: 176, solid: [6, 4] },
   { key: 'op_tree', x: 560, y: 174, solid: [8, 5] },
   { key: 'op_tree', x: 812, y: 176, solid: [8, 5] },
   // мелочь
-  { key: 'op_bush', x: 100, y: 150, solid: [14, 4] },
-  { key: 'op_bush', x: 330, y: 150, solid: [14, 4] },
-  { key: 'op_bush', x: 700, y: 158, solid: [14, 4] },
-  { key: 'op_bush', x: 880, y: 140, solid: [14, 4] },
+  { key: 'op_bush', x: 100, y: 150, solid: [22, 6] },
+  { key: 'op_bush', x: 330, y: 150, solid: [22, 6] },
+  { key: 'op_bush', x: 700, y: 158, solid: [22, 6] },
+  { key: 'op_bush', x: 880, y: 140, solid: [22, 6] },
   { key: 'op_stump', x: 180, y: 140, solid: [8, 3] },
   { key: 'op_stump', x: 520, y: 140, solid: [8, 3] },
-  { key: 'op_rock', x: 270, y: 90, solid: [8, 3] },
-  { key: 'op_rock', x: 760, y: 138, solid: [8, 3] },
-  { key: 'op_log', x: 400, y: 88, solid: [20, 4] },
+  { key: 'op_rock', x: 270, y: 90, solid: [18, 6] },
+  { key: 'op_rock', x: 760, y: 138, solid: [18, 6] },
+  { key: 'op_log', x: 400, y: 88, solid: [31, 7] },
   { key: 'op_sign', x: OP.sign.x, y: OP.sign.y, solid: [4, 3] },
   { key: 'op_signpost', x: OP.exitSign.x, y: OP.exitSign.y, solid: [4, 3] },
   // тыквы на огороде
-  { key: 'op_pumpkin', x: 616, y: 92 },
-  { key: 'op_pumpkin', x: 690, y: 96 },
-  { key: 'op_pumpkin', x: 624, y: 110 },
-  { key: 'op_pumpkin', x: 684, y: 112 },
+  { key: 'op_pumpkin', x: 616, y: 92, solid: [8, 4] },
+  { key: 'op_pumpkin', x: 690, y: 96, solid: [8, 4] },
+  { key: 'op_pumpkin', x: 624, y: 106, solid: [8, 4] },
+  { key: 'op_pumpkin', x: 684, y: 106, solid: [8, 4] },
 ];
 
 /** Прямоугольники, куда нельзя зайти: кромка леса, кусты по краю, сужение у выхода. */
 export function walls(): [number, number, number, number][] {
   const r: [number, number, number, number][] = [
     [-20, 0, 20, OP_H], // левый край
-    [0, 0, OP_W, 44], // лес сверху
+    [0, 0, OP_W, 68], // лес сверху
     [0, 166, OP_W, 20], // кусты снизу
     [880, 0, 100, 76], // лес смыкается у тропинки
     [880, 118, 100, 70],
+    [OP.garden.x, OP.garden.y - 2, OP.garden.w, 2],
+    [OP.garden.x, OP.garden.y + OP.garden.h - 1, OP.garden.w, 2],
     [OP.scarecrow.x - 3, OP.scarecrow.y - 4, 6, 4], // столб пугала
   ];
   for (const p of PROPS) if (p.solid) r.push([p.x - p.solid[0] / 2, p.y - p.solid[1], p.solid[0], p.solid[1]]);

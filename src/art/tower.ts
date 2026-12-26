@@ -24,7 +24,7 @@ export const TW = {
   oil: { x: 284, y: 292 },
 };
 
-export const YARD: Rect = [10, 354, 460, 56];
+export const YARD: Rect = [10, 354, 460, 48];
 export const LANDING1: Rect = [182, 280, 128, 22];
 export const LANDING2: Rect = [182, 184, 128, 22];
 export const GALLERY: Rect = [126, 62, 228, 46];
@@ -57,8 +57,8 @@ export const TW_PROPS: TProp[] = [
   { key: 'tw_lamp', x: 150, y: 366, solid: [3, 2] },
   { key: 'op_sign', x: 206, y: 368, solid: [4, 3] },
   { key: 'op_bush', x: 330, y: 366, solid: [14, 4] },
-  { key: 'op_bush', x: 22, y: 414 },
-  { key: 'op_bush', x: 458, y: 414 },
+  { key: 'op_bush', x: 22, y: 402, solid: [23, 8] },
+  { key: 'op_bush', x: 458, y: 402, solid: [23, 8] },
 ];
 
 /** Пять веток для гнезда: две во дворе, по одной на площадках и на галерее. */

@@ -1,3 +1,4 @@
+import { inputHint } from '../ui/touch';
 import { loadArt } from '../art/loadArt';
 import Phaser from 'phaser';
 import { BaseScene, Action } from './BaseScene';
@@ -82,7 +83,7 @@ export class TitleScene extends BaseScene {
       });
       return t;
     });
-    this.text(19,H-13,save || Slots.any() ? 'Стрелки   Выбрать     Пробел   Начать     R   Сброс' : 'Пробел   Начать игру',{size:7,color:P.paper,shadow:P.ink});
+    this.text(19,H-13,save || Slots.any() ? inputHint('Стрелки   Выбрать     Пробел   Начать     R   Сброс','Коснись нужной строки') : inputHint('Пробел   Начать игру','Коснись «Новая игра»'),{size:7,color:P.paper,shadow:P.ink});
     this.refreshMenu();
   }
 

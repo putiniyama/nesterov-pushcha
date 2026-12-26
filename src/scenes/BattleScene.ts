@@ -1,3 +1,9 @@
+import { inputHint } from '../ui/touch';
+import { trailTextures } from '../art/trailView';
+import { ensureSketch, revealSpan } from '../art/bridge';
+import { GALLERY, LANDING1, LANDING2 } from '../art/tower';
+import { chapters, progress } from '../data/journey';
+import { restored } from '../data/bridge';
 import { loadArt } from '../art/loadArt';
 import { beakTip } from '../art/stork';
 import { edge, type Frame } from '../art/spriteInk';
@@ -188,7 +194,10 @@ export class BattleScene extends BaseScene {
     this.cfg = data?.enemy ? data : { enemy: 'scarecrow', training: true, returnTo: 'Opushka' };
   }
 
-  preload() { loadArt(this, 'arenas'); }
+  preload() {
+    if(this.chapterId===4) loadArt(this,'viaduct');
+    if(this.chapterId>=5) loadArt(this,'wilds');
+  }
 
   create(): void {
     this.setup('#0d0b14');
@@ -252,8 +261,8 @@ export class BattleScene extends BaseScene {
     }
 
     const width=['deer','stallion','wolf','catfish','rail'].includes(this.enemy.id)?54:38;
-    this.contact(ENEMY_HOME.x,ENEMY_HOME.y,width);
     this.enemySpr=this.add.sprite(ENEMY_HOME.x,ENEMY_HOME.y,art,'idle').setOrigin(.5,1).setDepth(9);
+    this.groundShadow(this.enemySpr, width, () => ENEMY_HOME.y, 7);
     this.enemyPose('idle');
 
     this.foeGauge=this.add.graphics().setDepth(22);
@@ -289,7 +298,7 @@ export class BattleScene extends BaseScene {
     this.panel(4, TEXT_Y, W - 8, 29, P.ink, P.paper, 1).setDepth(30);
     this.boxText = this.text(12, TEXT_Y + 5, '', { size: 7, wrap: W - 28, lineSpacing: 1 }).setDepth(31);
     this.boxTw = new Typewriter(this, this.boxText, 1, true);
-    this.advanceHint = this.text(W - 8, TEXT_Y - 9, 'Пробел / Enter  ›', {
+    this.advanceHint = this.text(W - 8, TEXT_Y - 9, inputHint('Пробел / Enter  ›','Дальше  ›'), {
       size: 6, color: P.gold, origin: [1, 0],
     }).setDepth(31).setVisible(false);
 
@@ -316,15 +325,18 @@ export class BattleScene extends BaseScene {
 
   private clearHeld(): void { this.held.clear(); }
 
-  private contact(x:number,y:number,width:number){
-    this.add.ellipse(x,y-1,width+9,7,0x081123,.40).setDepth(7);
-    this.add.ellipse(x,y-1,width,3,0x090c1b,.82).setDepth(7);
+  private makeMember(id: MemberId, name: string, color: string, hp: number, atk: number, def: number, tex: string, home: { x: number; y: number }): Member {
+    const spr=this.add.sprite(home.x,home.y,tex,'idle').setOrigin(.5,1).setDepth(home.y/10).play(tex+'-rest');
+    this.groundShadow(spr, id==='nika'?28:22, () => home.y, 7);
+    return { id, name, color, hp, maxHp: hp, atk, def, tex, spr, defending: false };
   }
 
-  private makeMember(id: MemberId, name: string, color: string, hp: number, atk: number, def: number, tex: string, home: { x: number; y: number }): Member {
-    this.contact(home.x-2,home.y,id==='nika'?28:22);
-    const spr=this.add.sprite(home.x,home.y,tex,'idle').setOrigin(.5,1).setDepth(home.y/10).play(tex+'-rest');
-    return { id, name, color, hp, maxHp: hp, atk, def, tex, spr, defending: false };
+  protected get controls(){
+    if(this.beatInput)return 'rhythm';
+    if(this.mode==='text')return 'dialog';
+    if(this.mode==='cmd' && !this.memberIdx)return 'firstCmd';
+    if(this.mode==='trial' && this.trial && ['wind','stamp','jump'].includes(this.trial.kind))return this.trial.kind;
+    return this.mode;
   }
 
   private get chapterId(){
@@ -337,7 +349,41 @@ export class BattleScene extends BaseScene {
 
   private drawBackground(): void {
     const id=this.chapterId;
-    this.add.image(160,34,'arenas',String(id)).setDisplaySize(326,182);
+    // Берём те же текстуры, что и на прогулке. Нижние 20 пикселей
+    // под ногами бойцов должны приходиться на берег, пол или настил.
+    const state=Session.save;
+    if(id===0){
+      this.add.image(0,0,'op_ground').setOrigin(0).setScale(.5).setX(-320);
+    }else if(id===1){
+      this.add.image(0,-5,'treeline','1').setOrigin(0).setDisplaySize(320,114);
+      const rail=this.add.graphics();
+      rail.fillStyle(0x263041).fillRect(0,66,320,3).fillRect(0,78,320,1);
+      rail.fillStyle(0xb7b2a4).fillRect(0,66,320,.7);
+      for(let x=6;x<320;x+=44)rail.fillStyle(0x20293e).fillRect(x,65,3,20);
+      const [x,y,w,h]=this.enemy.id==='vane'?GALLERY:this.enemy.id==='pigeon'?LANDING2:LANDING1;
+      const sx=320/w, sy=36/(h-2);
+      this.add.image(-x*sx,84-y*sy,'tw_ground').setOrigin(0)
+        .setScale(sx/2,sy/2).setCrop(x*2,y*2,w*2,(h-2)*2);
+    }else if(id===2){
+      this.add.image(-60,0,'py_ground').setOrigin(0).setDisplaySize(440,235);
+      this.add.image(160,96,'py_fence').setOrigin(.5,1).setDisplaySize(154,11);
+    }else if(id===3){
+      this.add.image(-37,0,'pd_ground').setOrigin(0).setDisplaySize(394,255);
+    }else if(id===4){
+      ensureSketch(this.textures);
+      const frame=(o:Phaser.GameObjects.Image)=>o.setPosition(0,-19).setOrigin(0).setDisplaySize(320,141);
+      frame(this.add.image(0,0,'bridge_sketch'));
+      for(let i=0;i<(state?restored(state):0);i++)frame(revealSpan(this,i));
+    }else{
+      const {ground,fog}=trailTextures(this.textures,id);
+      const solved=state?progress(state,id):0;
+      // На высоте подзорная труба должна быть видна между бойцами.
+      const view=id===8 ? [-190,-55,510,298] as const : [0,-13,320,198] as const;
+      const [x,y,w,h]=view;
+      this.add.image(x,y,ground).setOrigin(0).setDisplaySize(w,h);
+      this.add.image(x,y,fog).setOrigin(0).setDisplaySize(w,h)
+        .setAlpha(.75*(1-solved/chapters[id-5].count));
+    }
     this.add.rectangle(160,59,320,118,0x091528,.27);
     this.add.rectangle(160,149,320,62,0x0b1423);
     for(let i=0;i<22;i++){
@@ -511,7 +557,7 @@ export class BattleScene extends BaseScene {
           const id = this.items[i];
           if (id === 'ticket') {
             if (this.cfg.training || this.guardian || this.enemy.id==='scarecrow') {
-              back(); this.boxTw.start('Сохрани билет для обычного боя.');
+              back(); this.boxTw.start('Билет действует только в бою с Блёклым.');
             } else {
               this.items.splice(i, 1);
               for (const member of this.members) if (member.plan?.item) this.items.push(member.plan.item);
@@ -704,7 +750,7 @@ export class BattleScene extends BaseScene {
           Sfx.act();
           this.enemyFace('happy', 1400);
           this.addMercy(it.mercy);
-          await this.say(`${m.name} приклеивает врагу: ${it.name}. Пощада +${it.mercy}%.`);
+          await this.say(`${m.name} приклеивает марку. Пощада +${it.mercy}%.`);
         } else if (it.def) {
           t.def += it.def;
           Sfx.defend();
@@ -788,7 +834,7 @@ export class BattleScene extends BaseScene {
   }
 
   private async catchBeat(): Promise<boolean> {
-    await this.say('Послушай три удара. Нажми ПРОБЕЛ на четвёртый.');
+    await this.say(inputHint('Послушай три удара. Нажми ПРОБЕЛ на четвёртый.','Послушай три удара. Нажми «В такт» на четвёртый.'));
     this.mode = 'busy';
     const beat = 520-this.chapterId*12;
     const start = this.time.now;
@@ -982,7 +1028,8 @@ export class BattleScene extends BaseScene {
     this.boxTw.destroy();
     const { bub, bt } = this.enemyBubble(said);
     Sfx.creak();
-    this.boxText.setText(variant?trials[variant][1]:this.turn===1 && !this.cfg.training
+    this.boxText.setText(variant?inputHint(trials[variant][1],variant==='jump'?'Нажми «Прыжок» перед изгородью.':
+      variant==='stamp'?'Нажми «Печать», когда круги совпадут.':trials[variant][1]):this.turn===1 && !this.cfg.training
       ? 'Не стой на месте. Уходи из красного круга, пока он сужается.':'');
     await this.delay(variant?1380:680);
     this.enemyPose('ready');
@@ -1026,8 +1073,8 @@ export class BattleScene extends BaseScene {
       }
       if(hint)this.boxText.setText(this.enemy.id==='surveyor' && this.turn===2?'Ластик осыпается. Ищи промежуток между крошками.':hint);
       else if(this.turn===1)this.boxText.setText(this.focus
-        ? 'Зажми C — снаряды замедлятся, пока горит голубая полоса.'+(this.skills.recover?' Без ран — +3 здоровья.':'')
-        : 'Стрелки — уворот. C — точный шаг. За ход без ран после тренировки +5% пощады.');
+        ? inputHint('Зажми C — снаряды замедлятся, пока горит голубая полоса.','Удерживай «Точно», чтобы замедлить снаряды, пока горит голубая полоса.')+(this.skills.recover?' Без ран — +3 здоровья.':'')
+        : inputHint('Стрелки — уворот. C — точный шаг. За ход без ран после тренировки +5% пощады.','Уклоняйся джойстиком. Для точного шага удерживай «Точно».'));
       if(run)this.boxText.setText('Беги рядом! Проскакивай в просветы изгороди за жеребёнком.');
       const kind=run?'gallop':this.nextAttack();
       this.mode='dodge';
@@ -1748,6 +1795,8 @@ export class BattleScene extends BaseScene {
     // что остаётся на месте врага (пугало — кучка соломы со шляпой)
     if (this.enemy.remains) {
       const r = this.add.image(ENEMY_HOME.x, ENEMY_HOME.y + 2, this.enemy.remains).setOrigin(0.5, 1).setAlpha(0).setScale(1, 0.4);
+      this.groundShadow(r, 29, () => r.y, 0);
+      r.setDepth(8);
       this.tweens.add({ targets: r, alpha: 1, scaleY: 1, delay: 700, duration: 500, ease: 'Back.easeOut' });
     }
     await this.delay(800);

@@ -1,3 +1,4 @@
+import { inputHint } from './touch';
 import Phaser from 'phaser';
 import { W } from '../config';
 import { P, hex } from '../art/palette';
@@ -50,7 +51,7 @@ export class DialogBox {
     this.arrow.setVisible(false);
     this.objs = [g, this.nameText, this.body, this.arrow];
     if (speaker.name) {
-      this.objs.push(s.text(W - 11, y + 6, 'Пробел / Enter  ›', {
+      this.objs.push(s.text(W - 11, y + 6, inputHint('Пробел / Enter  ›','Коснись текста  ›'), {
         size: 5, color: P.paperDark, origin: [1, 0],
       }).setDepth(101));
     }
@@ -64,6 +65,7 @@ export class DialogBox {
     this.lines = lines;
     this.idx = 0;
     this.onDone = onDone;
+    this.scene.touchOverlay='dialog';
     this.active = true;
     // окно «выезжает» снизу
     for (const o of this.objs) {
@@ -94,6 +96,7 @@ export class DialogBox {
   }
 
   close(): void {
+    if(this.active)this.scene.touchOverlay=undefined;
     this.active = false;
     this.tw?.destroy();
     this.destroyObjs();

@@ -1,12 +1,13 @@
+import { WATERLINE } from '../art/viaduct';
 export type Point = [number,number];
 
 export function arch(x:number):Point[] {
-  const path: Point[] = [[x-25,113]];
+  const path: Point[] = [[x-25,WATERLINE]];
   for(let i=0;i<=16;i++){
     const angle=i*Math.PI/16;
     path.push([x-25*Math.cos(angle),86-25*Math.sin(angle)]);
   }
-  path.push([x+25,113]);
+  path.push([x+25,WATERLINE]);
   return path;
 }
 

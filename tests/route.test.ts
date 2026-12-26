@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chapterStatus, points, routeTarget } from '../src/data/route';
+import { chapterHint, chapterStatus, points, routeTarget } from '../src/data/route';
 import { completeLocation, newGame, newMeta, repairKeeper, setFlag } from '../src/state/GameState';
 import { Slots, Storage } from '../src/state/storage';
 import { mercyGain } from '../src/data/combat';
 import { CALL_STORK, type ActInfo } from '../src/data/battles';
+import { albumNote } from '../src/data/memory';
 
 test('Стрелки на карте ведут по визуальному направлению тропы на всех точках маршрута',()=>{
   const s = newGame('nika',newMeta());
@@ -115,4 +116,15 @@ test('После сбора последней находки подсказка
   assert.equal(chapterStatus(s,4).objective,'Найди Блёклого');
   setFlag(s,'bridge_nut');
   assert.equal(chapterStatus(s,4).objective,'Арки   1 / 3');
+});
+
+test('Скетчбук обновляет цель после гнезда и не выдаёт забытое имя',()=>{
+  const s=newGame('nika',newMeta());
+  assert.match(chapterHint(s,1),/веток/);
+  s.flags.push('tower_nest');
+  assert.match(chapterHint(s,1),/Флюгер/);
+  s.completed[2]='erase';
+  assert.doesNotMatch(albumNote(s,2),/Сокол/);
+  s.completed[2]='spare';
+  assert.match(albumNote(s,2),/Сокол/);
 });

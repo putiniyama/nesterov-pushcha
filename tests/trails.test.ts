@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {trails,routeTo,canWalk,secretNotes} from '../src/data/trails';
 import {arch,samples,trace,direction,sketches,type Point} from '../src/data/drawing';
+import {ARCH_CENTERS} from '../src/art/viaduct';
 import {LOCATIONS} from '../src/data/locations';
 import {newGame,newMeta,setFlag} from '../src/state/GameState';
 import {chapters,progress,resolve,encounter,keepers} from '../src/data/journey';
@@ -9,7 +10,7 @@ import {memorySkills,phaseHints} from '../src/data/memory';
 
 test('Карандаш проходит все контуры мышью и стрелками, пропуск свода не засчитывается',()=>{
   const map:Point[]=LOCATIONS.slice(0,8).map(l=>[32+l.x*.8,14+l.y*.8]);
-  for(const path of [...Object.values(sketches),arch(103),arch(160),arch(217),map]){
+  for(const path of [...Object.values(sketches),...ARCH_CENTERS.slice(1,-1).map(arch),map]){
     const pts=samples(path);
     let n=0;
     for(const [x,y] of pts){
@@ -19,7 +20,7 @@ test('Карандаш проходит все контуры мышью и ст
     assert.equal(n,pts.length-1);
     for(let j=0;j<pts.length-1;j++)assert.ok(['left','right','up','down'].includes(direction(pts,j)));
   }
-  assert.equal(trace(samples(arch(103)),0,128,113),0);
+  assert.equal(trace(samples(arch(ARCH_CENTERS[1])),0,ARCH_CENTERS[1]+25,110),0);
 });
 
 test('Все места, противники и тайники достижимы в обе стороны, включая дальние ряды',()=>{

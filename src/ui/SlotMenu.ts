@@ -1,3 +1,4 @@
+import { inputHint } from './touch';
 import Phaser from 'phaser';
 import { W } from '../config';
 import { P } from '../art/palette';
@@ -58,6 +59,7 @@ export class SlotMenu {
       .setDepth(202).setInteractive({ useHandCursor: true });
     close.on('pointerdown', () => this.handle('cancel'));
     this.objs.push(close);
+    this.scene.touchOverlay='menu';
     this.active = true;
     this.refresh();
   }
@@ -67,9 +69,9 @@ export class SlotMenu {
       const on = i === this.sel;
       r.title.setText(`${on ? '>' : ' '} Слот ${i + 1}`).setColor(on ? P.gold : P.paperDark);
     });
-    this.footer.setText(this.confirming
+    this.footer.setText(inputHint(this.confirming
       ? `Перезаписать слот ${this.sel + 1}? ПРОБЕЛ — да · ESC — нет`
-      : '↑ ↓ выбрать · ПРОБЕЛ — ' + (this.mode === 'save' ? 'сохранить' : 'загрузить') + ' · ESC — назад');
+      : '↑ ↓ выбрать · ПРОБЕЛ — ' + (this.mode === 'save' ? 'сохранить' : 'загрузить') + ' · ESC — назад', this.confirming ? `Перезаписать слот ${this.sel + 1}? «Выбрать» — да, «Назад» — нет` : 'Коснись нужного слота'));
     this.footer.setColor(this.confirming ? P.hurt : P.pencil);
   }
 
@@ -110,6 +112,7 @@ export class SlotMenu {
     for (const o of this.objs) o.destroy();
     this.objs = [];
     this.rows = [];
+    if(this.active)this.scene.touchOverlay=undefined;
     this.active = false;
   }
 }

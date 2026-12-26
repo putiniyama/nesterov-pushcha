@@ -93,8 +93,10 @@ export class TowerScene extends BaseScene {
 
     // гнездо и флюгер
     this.nest = this.add.image(TW.nest.x, TW.nest.y, this.nestKey()).setOrigin(0.5, 1).setDepth(TW.nest.y);
+    this.groundShadow(this.nest, 27);
     this.solids.push([TW.nest.x - 14, TW.nest.y - 5, 28, 5]);
     this.vane = this.add.sprite(TW.vane.x, TW.vane.y, 'keeper_vane', 'idle').setDisplaySize(38,38).setOrigin(0.5, 1).setDepth(TW.vane.y);
+    this.groundShadow(this.vane, 16);
     this.solids.push([TW.vane.x - 8, TW.vane.y - 5, 16, 5]);
     const vs = this.vaneState();
     if (vs) this.vane.setFrame('happy').setFlipX(true); // петушок смотрит на восток
@@ -107,6 +109,7 @@ export class TowerScene extends BaseScene {
       spr.setScale(.5).play('boss_'+id+'-rest');
       if (id === 'draft') spr.setAlpha(0.85);
       this.foes[id] = spr;
+      this.groundShadow(spr, 21);
     }
 
     // что можно подобрать
@@ -118,10 +121,12 @@ export class TowerScene extends BaseScene {
     const start = this.ret ? { x: this.ret.x, y: this.ret.y } : TW.start;
     this.dir = this.ret ? 'up' : 'right';
     this.nika = this.add.sprite(start.x, start.y, this.heroTexture, `${this.dir}0`).setOrigin(0.5, 1).setDepth(start.y);
+    this.groundShadow(this.nika, 12);
     if (s.guide.present) {
       const birdY=start.x<34?start.y-12:start.y + 2;
       this.stork = this.add.sprite(Math.max(12,start.x-21),birdY,'stork','idle')
         .setOrigin(.5,1).setFlipX(true).setDepth(birdY).play('stork-idle');
+      this.groundShadow(this.stork, 11);
     }
 
     const cam = this.cameras.main;
@@ -283,11 +288,11 @@ export class TowerScene extends BaseScene {
     if (!target || (acc < 21 && this.trail.length < 180)) return;
     const d = Math.hypot(target.x - s.x, target.y - s.y);
     if (d < 0.5) { s.play('stork-idle', true); return; }
-    s.play('stork-walk', true);
     const step = Math.min(d, SPEED * 1.05 * dt);
     const vx = ((target.x - s.x) / d) * step;
     s.x += vx;
     s.y += ((target.y - s.y) / d) * step;
+    s.play(this.canStand(s.x,s.y) ? 'stork-walk' : 'stork-fly', true);
     if (Math.abs(vx) > 0.05) s.setFlipX(vx > 0);
     s.setDepth(s.y - 1);
   }
@@ -376,7 +381,15 @@ export class TowerScene extends BaseScene {
     Sfx.wind();
     this.cameras.main.shake(200, 0.003);
     this.say(this.pick(TOWER.vaneBlock), () => {
-      this.tweens.add({ targets: this.nika, x: this.nika.x - 22, duration: 350, ease: 'Quad.easeOut', onComplete: () => { this.busy = false; } });
+      let moved = 0;
+      this.tweens.addCounter({
+        from: 0, to: 22, duration: 350, ease: 'Quad.easeOut',
+        onUpdate: tween => {
+          const offset = Math.floor(tween.getValue() ?? 0);
+          while (moved < offset) { this.tryMove(-1, 0, false); moved++; }
+        },
+        onComplete: () => { this.busy = false; },
+      });
     });
   }
 
@@ -695,6 +708,7 @@ export class TowerScene extends BaseScene {
   private addPickup(id: string, x: number, y: number, key: string): void {
     const img = this.add.image(x, y, key).setOrigin(0.5, 1).setDepth(y - 1);
     this.pickups.push({ id, x, y, img, glint: this.glint(x + 3, y - 8) });
+    this.groundShadow(img, img.displayWidth*.85, () => y);
   }
 
   private glint(x: number, y: number): Phaser.GameObjects.Image {

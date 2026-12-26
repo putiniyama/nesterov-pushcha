@@ -49,7 +49,8 @@ export function secretNotes(s:SaveData){
 export function canWalk(id:number,x:number,y:number){
   if(x<10||x>310||y<144||y>242)return false;
   return !trails[id].obstacles.some(([a,b,key])=>{
-    const w=key==='desk'?25:key==='op_log'?19:11;
+    if(key==='desk')return Math.abs(x-a)<28 && y>b-25 && y<b+5;
+    const w=key==='op_log'?20:key==='op_bush'?16:13;
     return Math.abs(x-a)<w && Math.abs(y-b+3)<10;
   });
 }

@@ -36,7 +36,7 @@ export function setupDisplaySettings(): void {
   }
 
   function refresh(): void {
-    const inFs = document.fullscreenElement === shell;
+    const inFs = document.fullscreenElement === document.documentElement;
     fullscreenLabel.textContent = inFs
       ? 'Выйти из полного экрана'
       : 'Полный экран';
@@ -67,10 +67,10 @@ export function setupDisplaySettings(): void {
     switching = true;
     message('');
     try {
-      if (document.fullscreenElement === shell) {
+      if (document.fullscreenElement === document.documentElement) {
         await document.exitFullscreen();
       } else {
-        await shell.requestFullscreen();
+        await document.documentElement.requestFullscreen();
         if (isMobileTouch()) void lockLandscapeOrientation();
       }
       showPanel(false);

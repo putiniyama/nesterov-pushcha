@@ -1,12 +1,10 @@
+import type Phaser from 'phaser';
+import { arch } from '../data/drawing';
+import { ARCH_CENTERS, RAIL_TOP, WATERLINE, archBounds } from './viaduct';
 import { PixelGrid } from './pixels';
 import { P } from './palette';
 import { seg } from './battle';
 import type { Face } from './enemies';
-
-// Токаревка. Пять одинаковых сводов, длина виадука к высоте около 5:1.
-export const ARCH_STEP = 57;
-export const FIRST_ARCH = 46;
-export const BANK = 151;
 
 export function bridgeActor(id: string, face: Face): PixelGrid {
   const g = new PixelGrid(40, 42);
@@ -37,4 +35,44 @@ export function bridgeActor(id: string, face: Face): PixelGrid {
     if (face === 'happy') g.set(x + 1, y - 1, P.ink);
   }
   return g.outline();
+}
+
+/** Маска незаконченного рисунка общая у прогулки и боя. */
+export function ensureSketch(textures: Phaser.Textures.TextureManager){
+    if (textures.exists('bridge_sketch')) return;
+    const source=textures.get('viaduct').getSourceImage() as HTMLCanvasElement;
+    const grey=textures.createCanvas('bridge_sketch',source.width,source.height)!;
+    const ctx=grey.getContext();
+    ctx.drawImage(source,0,0);
+    ctx.save();
+    ctx.beginPath();
+    const k=source.width/320;
+    ctx.scale(k,k);
+    for (let i=1; i<ARCH_CENTERS.length-1; i++) {
+      const center=ARCH_CENTERS[i], {left,right}=archBounds(i);
+      ctx.moveTo(left,RAIL_TOP);
+      ctx.lineTo(right,RAIL_TOP);
+      ctx.lineTo(right,WATERLINE);
+      for(const [x,y] of arch(center).reverse()) ctx.lineTo(x,y);
+      ctx.lineTo(left,WATERLINE);
+      ctx.closePath();
+    }
+    ctx.resetTransform();
+    ctx.clip();
+    ctx.filter='grayscale(1) contrast(.58) brightness(1.5)';
+    ctx.drawImage(source,0,0);
+    ctx.filter='none';
+    ctx.fillStyle='#18294155';
+    ctx.rotate(-Math.PI/4);
+    for(let x=-source.height;x<source.width;x+=9)ctx.fillRect(x,0,1,source.height*3);
+    ctx.restore();
+    grey.refresh();
+}
+
+export function revealSpan(scene: Phaser.Scene,i:number){
+    const {left,right} = archBounds(i + 1);
+    const section = scene.add.image(0, 0, 'viaduct').setOrigin(0).setDisplaySize(320,180);
+    const k=section.width/320;
+    section.setCrop(Math.round(left*k),Math.floor(RAIL_TOP*k),Math.round(right*k)-Math.round(left*k),Math.ceil((WATERLINE-RAIL_TOP)*k)+1);
+    return section;
 }

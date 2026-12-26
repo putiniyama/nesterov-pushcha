@@ -1,7 +1,8 @@
+import { inputHint } from './touch';
 import Phaser from 'phaser';
 import {direction,samples,trace,type Point} from '../data/drawing';
 import type {Action,BaseScene} from '../scenes/BaseScene';
-import {P} from '../art/palette';
+import {P,hex} from '../art/palette';
 import {Sfx} from './sfx';
 
 const arrows={left:'←',right:'→',up:'↑',down:'↓'};
@@ -19,6 +20,7 @@ export class Sketch {
   private done?:()=>void;
   private cancel?:()=>void;
   private elapsed=0;
+  private color=0xffbf52;
 
   constructor(private scene:BaseScene){
     const input=scene.input;
@@ -35,7 +37,8 @@ export class Sketch {
       scene.game.events.off('blur',this.release,this);
     });
   }
-  start(title:string,path:Point[],done:()=>void,cancel?:()=>void,overlay=true){
+  start(title:string,path:Point[],done:()=>void,cancel?:()=>void,overlay=true,color?:string){
+    this.color=color?hex(color):0xffbf52;
     const s=this.scene;
     this.points=samples(path);
     this.active=true;
@@ -51,7 +54,7 @@ export class Sketch {
       s.text(160,16,title,{size:8,color:P.gold,origin:[.5,.5]}),
       s.add.rectangle(160,164,322,32,0x0c1628,.97),
       this.ink,this.label,
-      s.text(160,170,'Веди мышью от пера или зажми указанную стрелку   ·   Esc  Отмена',{size:6,origin:[.5,.5]}),
+      s.text(160,170,inputHint('Веди мышью от пера или зажми указанную стрелку   ·   Esc  Отмена','Веди пальцем от пера или отклоняй джойстик по стрелке'),{size:6,origin:[.5,.5]}),
     ]).setDepth(320));
     this.paint();
   }
@@ -104,13 +107,13 @@ export class Sketch {
     const g=this.ink.clear(), n=this.index;
     this.points.forEach(([x,y],i)=>{
       if(i>n && i%3)return;
-      g.fillStyle(0x0c1630,.8).fillCircle(x,y,1.8);
-      g.fillStyle(i<=n?0xffbf52:0xfff9db).fillCircle(x,y,1.1);
+      g.fillStyle(i<=n?0xfff0cb:0x0c1630,.8).fillCircle(x,y,1.8);
+      g.fillStyle(i<=n?this.color:0xfff9db).fillCircle(x,y,1.1);
     });
     const [x,y]=this.points[n];
     g.lineStyle(.8,0xffffde).strokeCircle(x,y,5);
     g.lineStyle(3,0x261c2e).lineBetween(x+1,y-1,x+11,y-11);
-    g.lineStyle(1.8,0xffc25e).lineBetween(x+3,y-3,x+10,y-10);
+    g.lineStyle(1.8,this.color).lineBetween(x+3,y-3,x+10,y-10);
     g.fillStyle(0xffffff).fillCircle(x,y,1.6);
     const pct=Math.floor(100*n/(this.points.length-1));
     this.label.setText('Карандаш     '+arrows[direction(this.points,n)]+'      '+pct+'%');

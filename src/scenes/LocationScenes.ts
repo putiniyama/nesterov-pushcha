@@ -1,3 +1,4 @@
+import { inputHint } from '../ui/touch';
 import { loadArt } from '../art/loadArt';
 import { chapterArt } from '../art/storybook';
 import { BaseScene } from './BaseScene';
@@ -36,7 +37,7 @@ export class LocationIntroScene extends BaseScene {
     const bars=this.add.graphics();
     for(let i=0;i<9;i++)bars.fillStyle(i<=this.loc.id?0xf6c862:0x45566b).fillRect(16+7*i,168,5,1+i*.35);
     this.text(84,166,'Сложность   '+(this.loc.id+1)+' / 9',{size:6,color:P.paperDark});
-    this.text(306,170,'ПРОБЕЛ   ›',{size:5,color:P.paperDark,origin:[1,1]});
+    this.text(306,170,inputHint('ПРОБЕЛ   ›','Войти   ›'),{size:5,color:P.paperDark,origin:[1,1]});
     Sfx.magic();
     const next = () => this.go(this.loc.scene, { id: this.loc.id }, 500);
     this.time.delayedCall(3200, next);

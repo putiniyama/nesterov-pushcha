@@ -16,6 +16,7 @@ with sync_playwright() as p:
       const {Session}=await import(src);
       const {newGame,newMeta,completeLocation}=await import('/src/state/GameState.ts');
       const {direction}=await import('/src/data/drawing.ts');
+      const {ARCH_CENTERS,WATERLINE,reflectedRow}=await import('/src/art/viaduct.ts');
       const {TW}=await import('/src/art/tower.ts');
       const {PY,HORSES}=await import('/src/art/polyana.ts');
       const {PD}=await import('/src/art/ponds.ts');
@@ -47,6 +48,11 @@ with sync_playwright() as p:
           expect(!p.active,'pencil end');
         }
         if(id===0){
+          const {x,y}=c.nika;
+          c.nika.setPosition(654,116);
+          c.tryMove(0,-2);
+          expect(c.nika.y===116,'garden fence');
+          c.nika.setPosition(x,y);
           c.held.add('right');
           for(let n=0;n<500&&!s.completed[0];n++)c.update(n*40,40);
           expect(s.completed[0]==='calm','exit');
@@ -62,6 +68,12 @@ with sync_playwright() as p:
             }
             return q;
           };
+          const blocked=[[],
+            [[72,405],[240,56],[194,240],[298,135]],
+            [[320,70],[528,86],[320,117],[320,222],[250,144],[468,172],[239,158]],
+            [[400,85],[280,80],[110,196],[452,206],[110,158],[280,198]]];
+          for(const [x,y] of blocked[id])expect(!c.canStand(x,y),'walkable obstacle '+x+','+y);
+          if(id===2)expect(c.canStand(250,176),'gate closed');
           let feet=flood();
           if(id===1){
             for(const gap of ['gap1','gap2']){
@@ -74,7 +86,7 @@ with sync_playwright() as p:
             }
           }
           const targets=[[],[TW.nest,TW.vane,TW.toolbox,TW.draft,TW.pigeon],
-              [...HORSES,PY.plate,PY.stallion,PY.saddle,PY.gadfly],[PD.gazebo]][id];
+              [...HORSES,PY.door,PY.plate,PY.stallion,PY.saddle,PY.gadfly],[PD.gazebo,PD.door,PD.mailbox]][id];
           for(const t of [...c.pickups,...targets]){
             expect(feet.some(([x,y])=>Math.hypot(x-t.x,1.5*(y-4-t.y))<17),'unreachable '+t.x+','+t.y);
           }
@@ -112,6 +124,26 @@ with sync_playwright() as p:
           return [feet.length,total];
         }else if(id===4){
           talk();
+          const panorama=c.textures.get('viaduct').getSourceImage();
+          const sketch=c.textures.get('bridge_sketch').getSourceImage();
+          const scale=panorama.width/320;
+          const rgb=(image,x,y)=>image.getContext('2d').getImageData(Math.floor(x*scale),Math.floor(y*scale),1,1).data.slice(0,3);
+          for(const [i,x] of ARCH_CENTERS.entries()){
+            // Для каждой арки сверяем цвета после тонирования. Допускаем отдельные блики.
+            let matches=0;
+            for(let j=8;j<18;j++){
+              const y=Math.floor((WATERLINE+j)*scale);
+              const {row,dx}=reflectedRow(y,scale);
+              expect(Math.abs(dx)<3*scale && row<WATERLINE*scale,'misaligned reflection');
+              const original=rgb(panorama,x,row/scale+.01);
+              const water=rgb(panorama,x+dx/scale,y/scale+.01);
+              if(original.every((v,k)=>Math.abs(water[k]-(.7*v+.3*[37,45,80][k]))<14))matches++;
+            }
+            expect(matches>=7,'reflection '+i);
+            const changed=rgb(panorama,x,56).some((v,k)=>v!==rgb(sketch,x,56)[k]);
+            expect(changed===(i>0&&i<4),'stonework '+i);
+            for(const y of [20,83,123,155])expect(rgb(panorama,x,y).every((v,k)=>v===rgb(sketch,x,y)[k]),'mask '+i+','+y);
+          }
           for(const [i,stop] of STOPS.entries()){
             c.held.add('right');
             for(let j=0;j<60;j++)c.update(0,50);

@@ -199,6 +199,13 @@ with sync_playwright() as p:
     }""")
     def wait_for_intro(enemy):
         t.wait_for_function("id=>active()?.enemy?.id===id && ['dialog','text'].includes(active().mode)",arg=enemy)
+        # В бою должна остаться та же местность и та же стадия восстановления.
+        chapter=next(i for i,group in enumerate(chapters) if enemy in group)
+        textures=t.evaluate("active().children.list.map(o=>o.texture?.key)")
+        ground=['op_ground','tw_ground','py_ground','pd_ground','bridge_sketch','ground5','ground6','ground7','ground8'][chapter]
+        assert ground in textures and 'arenas' not in textures,(enemy,ground)
+        if chapter==4:
+            assert textures.count('viaduct')==chapters[4].index(enemy)+1
         if t.evaluate("active().mode==='dialog'"):
             assert t.evaluate("active().dialog.portrait.texture.key")=='keeper_'+enemy
             t.evaluate("()=>{const b=active();while(b.dialog.active)b.onDown('confirm',{repeat:false})}")
