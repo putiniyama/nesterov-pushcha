@@ -209,6 +209,7 @@ export function setupTouch(): void {
     }
     analog=prompt.analog;
     pad.dataset.mode=key;
+    document.getElementById('game-shell')!.dataset.controls=key;
     dpad.hidden=!prompt.stick;
     stickLabel.textContent=prompt.stick;
     actionLabel.textContent=prompt.note;

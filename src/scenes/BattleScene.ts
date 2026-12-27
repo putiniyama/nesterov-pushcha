@@ -272,8 +272,8 @@ export class BattleScene extends BaseScene {
 
     this.foeGauge=this.add.graphics().setDepth(22);
     this.foeLabel=this.text(9,5,'',{size:6.6,color:P.paper,shadow:P.ink}).setDepth(23);
-    this.intentBar=this.add.rectangle(300,3,1,21,0x091423,.92).setOrigin(1,0).setDepth(22);
-    this.intent=this.text(295,5,'',{size:6.4,color:P.paper,align:'right',origin:[1,0],lineSpacing:1}).setDepth(23);
+    this.intentBar=this.add.rectangle(this.hudRight+5,3,1,21,0x091423,.92).setOrigin(1,0).setDepth(22);
+    this.intent=this.text(this.hudRight,5,'',{size:6.4,color:P.paper,align:'right',origin:[1,0],lineSpacing:1}).setDepth(23);
     this.drawFoeGauge();
 
     // нижняя панель

@@ -1,4 +1,5 @@
 import { sceneryProp } from '../art/contact';
+import { isMobileTouch } from '../ui/mobileLandscape';
 import { bindTouchKeys, inputHint, touchMode } from '../ui/touch';
 import { beginChapter } from '../state/GameState';
 import { LOCATIONS } from '../data/locations';
@@ -37,6 +38,9 @@ export interface TextOpts {
 
 /** Общая база: камера с зумом, текст в реальных пикселях, ввод, переходы. */
 export abstract class BaseScene extends Phaser.Scene {
+  // На узком экране у правого края находится кнопка настроек.
+  protected get hudRight() { return isMobileTouch() ? 266 : 295; }
+
   protected get heroTexture() {
     const id = Session.save?.heroId;
     return id && this.textures.exists(id) ? id : 'nika';

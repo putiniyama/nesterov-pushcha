@@ -29,7 +29,8 @@ export class AlbumScene extends BaseScene {
     this.add.image(160,90,key,frame).setDisplaySize(324,184).setAlpha(.18);
     this.panel(7,9,306,160,P.ink,P.gold,.94);
     this.text(15,16,'АЛЬБОМ   /   0'+(id+1)+'     '+loc.name,{size:8,color:P.gold});
-    this.text(301,17,inputHint('ESC   КАРТА','КАРТА'),{size:6,color:P.paperDark,origin:[1,0]})
+    this.text(this.hudRight+6,17,inputHint('ESC   КАРТА','КАРТА'),{size:6,color:P.paperDark,origin:[1,0]});
+    this.add.zone(this.hudRight-13,20,48,20)
       .setInteractive({useHandCursor:true}).on('pointerdown',()=>this.go('Map'));
     const w=184/cols,h=108/rows;
     const tw=Math.floor(f.cutWidth/cols), th=Math.floor(f.cutHeight/rows);

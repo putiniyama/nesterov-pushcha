@@ -1,5 +1,5 @@
 import { Sfx, unlockAudio } from './sfx';
-import { isMobileTouch, lockLandscapeOrientation } from './mobileLandscape';
+import { isMobileTouch } from './mobileLandscape';
 import { isTouchPadVisible, setTouchPadVisible } from './touch';
 
 export function setupDisplaySettings(): void {
@@ -39,12 +39,18 @@ export function setupDisplaySettings(): void {
     status.textContent = text;
   }
 
+  function fullscreenHint(): string {
+    if (isMobileTouch()) return 'Игра уже занимает всё окно. Чтобы скрыть панели браузера, добавьте игру на экран «Домой» и откройте со значка.';
+    return 'В этом окне браузер не разрешает полноэкранный режим.';
+  }
+
   function refresh(): void {
     const inFs = document.fullscreenElement === document.documentElement;
     fullscreenLabel.textContent = inFs
       ? 'Выйти из полного экрана'
       : 'Полный экран';
     fullscreen.disabled = !document.fullscreenEnabled;
+    fullscreen.hidden = isMobileTouch() && !document.fullscreenEnabled;
     if (quickFs) {
       quickFs.hidden = !document.fullscreenEnabled || inFs;
     }
@@ -64,7 +70,7 @@ export function setupDisplaySettings(): void {
   async function toggleFullscreen(): Promise<void> {
     if (switching) return;
     if (!document.fullscreenEnabled) {
-      message('В этом окне браузер не разрешает полноэкранный режим.');
+      message(fullscreenHint());
       return;
     }
 
@@ -74,8 +80,7 @@ export function setupDisplaySettings(): void {
       if (document.fullscreenElement === document.documentElement) {
         await document.exitFullscreen();
       } else {
-        await document.documentElement.requestFullscreen();
-        if (isMobileTouch()) void lockLandscapeOrientation();
+        await document.documentElement.requestFullscreen({navigationUI:'hide'});
       }
       showPanel(false);
       shell.focus({ preventScroll: true });
@@ -112,7 +117,7 @@ export function setupDisplaySettings(): void {
     if (opening) Sfx.move();
     else Sfx.cancel();
     if (!document.fullscreenEnabled && !panel.hidden) {
-      message('В этом окне браузер не разрешает полноэкранный режим.');
+      message(fullscreenHint());
     } else message('');
     if (panel.hidden) shell.focus({ preventScroll: true });
   });

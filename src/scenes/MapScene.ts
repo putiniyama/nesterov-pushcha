@@ -95,7 +95,7 @@ export class MapScene extends BaseScene {
     this.text(14,4,'НЕСТЕРОВСКИЙ РАЙОН',{size:8});
     this.text(195,5,inputHint('J   Скетчбук','Записи Ники'),{size:7,color:P.gold,origin:[.5,0]});
     this.button(164,0,62,18,()=>this.go('Journal'));
-    this.status = this.text(299,5,'',{size:7.4,color:mint,origin:[1,0]});
+    this.status = this.text(this.hudRight+4,5,'',{size:7.4,color:mint,origin:[1,0]});
     this.nodes = this.add.graphics();
     this.pulse = this.add.graphics();
     this.tweens.add({targets:this.pulse,alpha:.48,duration:820,repeat:-1,yoyo:true});

@@ -155,7 +155,7 @@ export class PolyanaScene extends BaseScene {
     // интерфейс
     this.dialog = new DialogBox(this, 124, true);
     this.fieldHud('3. Ясная Поляна', 0xf9de92);
-    this.herdText = this.pinToScreen(this.text(W - 25, 6, '', { size: 6, color: P.gold, shadow: P.ink, origin: [1, 0] }).setDepth(90));
+    this.herdText = this.pinToScreen(this.text(this.hudRight, 6, '', { size: 6, color: P.gold, shadow: P.ink, origin: [1, 0] }).setDepth(90));
     this.refreshHerd();
 
     this.onKey((a, e) => this.onDown(a, e), (a) => this.held.delete(a));

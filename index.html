@@ -292,7 +292,7 @@
 
       /* Прозрачное пиксельное управление поверх полноэкранной игры */
       #touch-caption { display: none; }
-      /* Боковые панели оставляют игровое поле и текст полностью открытыми. */
+      /* При ручном включении кнопок на компьютере оставляем боковые панели. */
       #game-shell {
         --rail: clamp(92px,13.6vmax,152px);
         --margin-l: max(4px, var(--safe-left));
@@ -302,11 +302,11 @@
       #game-shell:is(.mobile-mode,.touch-show):not(.touch-hide) {
         background: radial-gradient(ellipse at 50% 55%, #263950 15%, #121e30 72%, #0b1423);
       }
-      #game-shell:is(.mobile-mode,.touch-show):not(.touch-hide) #game {
+      #game-shell.touch-show:not(.mobile-mode,.touch-hide) #game {
         inset: var(--safe-top) calc(var(--rail) + var(--margin-r)) var(--safe-bottom) calc(var(--rail) + var(--margin-l));
         width:auto; height:auto;
       }
-      #game-shell:is(.mobile-mode,.touch-show):not(.touch-hide) canvas {
+      #game-shell.touch-show:not(.mobile-mode,.touch-hide) canvas {
         box-shadow: 0 0 0 2px #060e1b, 0 0 0 3px #40556a, 0 5px 20px #050c18;
       }
       #touch-pad { display:none; position:absolute; inset:0; z-index:6;
@@ -386,6 +386,82 @@
       #action-label {right:var(--margin-r);color:#ffd492}
       @media(max-aspect-ratio: 3/5) and (max-width:350px), (max-height:350px) {
         .rail-label {top:calc(67% + var(--rail) / 2 + 5px)}
+      }
+      /* На телефоне игровое поле доходит до краёв, от вырезов отступают кнопки. */
+      #game-shell.mobile-mode {
+        --rail: clamp(88px, min(13vmax, 27vmin), 124px);
+        --button: clamp(64px, min(9vmax, 18vmin), 90px);
+        --margin-l: max(10px, var(--safe-left));
+        --margin-r: max(10px, var(--safe-right));
+      }
+      .mobile-mode .rail-label,
+      .mobile-mode #settings-panel [hidden],
+      .mobile-mode:not([data-controls="Title"]) #quick-fs,
+      .mobile-mode #touch-pad:is([data-mode="Editor"],[data-mode="Map"],[data-mode="visited"],
+        [data-mode="Album"],[data-mode="Journal"],[data-mode="Detail"],[data-mode="choice"]) > *,
+      .mobile-mode #touch-pad:is([data-mode="Title"],[data-mode="Select"],[data-mode="menu"],
+        [data-mode="editorBattle"]) #touch-dpad,
+      .mobile-mode #touch-pad:is([data-mode="Select"],[data-mode="menu"],[data-mode="editorBattle"]) .btn-confirm {
+        display:none !important;
+      }
+      #game-shell.mobile-mode .settings-bar {width:auto;gap:6px}
+      #game-shell.mobile-mode :is(#quick-fs,#settings-toggle) {
+        background:#0b1528b8;border-color:#cddfff55;color:#ffe1a3;
+        box-shadow:0 2px 6px #05091555,inset 0 1px #ffffff18;
+      }
+      .mobile-mode #touch-pad {
+        --row: 49%;
+        --wheel: var(--rail);
+      }
+      .mobile-mode #touch-pad:is([data-mode="field"],[data-mode="fishing"],[data-mode="Title"]) {
+        --row: min(81%, calc(100% - var(--safe-bottom) - var(--rail) / 2 - 12px));
+      }
+      .mobile-mode #touch-pad[data-mode="Bridge"] {--row:54%}
+      .mobile-mode #touch-dpad {
+        width:var(--wheel); top:var(--row);left:var(--margin-l);
+        border:1px solid #e8f2ff80;
+        background:radial-gradient(circle,#0c172e42 48%,#0c172e80 49%,#101d33a6 70%);
+        box-shadow:0 2px 7px #04091455,inset 0 0 0 3px #08152946;
+        opacity:.76;
+      }
+      .mobile-mode #touch-dpad.tracking {opacity:.95}
+      .mobile-mode .stick-cap {background:linear-gradient(150deg,#547491d9,#122d50d9)}
+      .mobile-mode .stick-axis i {background:#fff8df}
+      .mobile-mode .stick-axis i.pressed {background:#ffbf4f}
+      .mobile-mode .primary-tools { top:var(--row) }
+      .mobile-mode .primary-tools .btn-back {
+        width:clamp(72px,11vmax,102px);bottom:calc(var(--button) / 2 + 11px);
+        background:#0a1a30bb;border-color:#dbe8ff5c;box-shadow:0 2px 4px #07132666;
+      }
+      .mobile-mode .primary-tools .btn-confirm {
+        background:linear-gradient(150deg,#ffdf87eb,#e79b30dc);
+        border-color:#ffe8b5e0;box-shadow:0 3px #84461eba,0 4px 8px #08101b63,inset 0 2px #fff3bf8a;
+      }
+      .mobile-mode .primary-tools .btn-confirm[data-code="KeyC"] {
+        background:linear-gradient(150deg,#bdfff1ed,#54ccd1de);border-color:#e4fffc;
+        box-shadow:0 3px #197778bf,0 4px 8px #08101b63,inset 0 2px #ddfffa88;
+      }
+      .mobile-mode #touch-pad:is([data-mode="Select"],[data-mode="menu"]) .primary-tools {
+        left:var(--margin-l);right:auto;top:max(9px,var(--safe-top));
+      }
+      .mobile-mode #touch-pad:is([data-mode="Select"],[data-mode="menu"],[data-mode="editorBattle"],[data-mode="sketch"]) .btn-back {
+        top:0;bottom:auto;
+      }
+      .mobile-mode #touch-pad:is([data-mode="Intro"],[data-mode="dialog"],[data-mode="Question"],
+        [data-mode="Ending"],[data-mode="Revisit"],[data-mode="LocationIntro"]) .btn-confirm {
+        flex-direction:row-reverse;gap:4px;width:auto;min-width:78px;min-height:44px;
+        height:auto;padding:0 10px;border-radius:22px;border-width:1px;
+        background:#081427ad;color:#ffdd93;box-shadow:0 2px 6px #05091555;
+      }
+      .mobile-mode .btn-confirm .ok-icon {width:17px;height:17px}
+      .mobile-mode #touch-pad:is([data-mode="dialog"],[data-mode="Intro"]) {--row:56%}
+      .mobile-mode #touch-pad:is([data-mode="cmd"],[data-mode="list"],[data-mode="editorBattle"]) .btn-back {
+        top:auto;bottom:calc(var(--button) / 2 + 6px);
+      }
+      @media (max-height:310px), (max-width:310px) {
+        .mobile-mode #touch-pad:is([data-mode="cmd"],[data-mode="list"],[data-mode="Revisit"],[data-mode="Intro"]) .btn-back {
+          top:50%;bottom:auto;right:calc(100% + 4px);transform:translateY(-50%);
+        }
       }
       @media(prefers-reduced-motion: reduce) { .stick-cap,.touch-actions button {transition:none} }
     </style>

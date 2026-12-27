@@ -101,7 +101,14 @@ function syncStage(): void {
   shell.classList.toggle('mobile-portrait', portrait);
 
   if (activeGame) {
-    activeGame.scale.refresh();
+    // Меняем только размер вывода. Координаты сцен и разрешение текстур постоянны.
+    const scale = activeGame.scale;
+    const size = scale.displaySize;
+    if (mobile && size.aspectMode !== 0) size.setAspectMode(0);
+    if (!mobile && size.aspectMode === 0) {
+      size.setAspectMode(scale.scaleMode).setAspectRatio(scale.width / scale.height);
+    }
+    scale.refresh();
     requestAnimationFrame(() => activeGame?.scale.refresh());
   }
 }
@@ -133,19 +140,16 @@ export function setupMobileViewport(): void {
   const shell = document.getElementById('game-shell');
   const settingsRoot = document.getElementById('game-settings');
   shell?.addEventListener(
-    'pointerdown',
+    'pointerup',
     (event) => {
       if (autoRequested || !isMobileTouch() || !document.fullscreenEnabled || document.fullscreenElement) return;
       if (settingsRoot && event.target instanceof Node && settingsRoot.contains(event.target)) return;
       autoRequested = true;
       // В fullscreen браузер отменяет transform самого элемента.
       // Разворачиваем документ, чтобы контейнер игры сохранил поворот.
-      void document.documentElement
-        .requestFullscreen()
-        .then(() => lockLandscapeOrientation())
-        .catch(() => {
-          /* браузер не дал авто-fullscreen — всегда доступна кнопка в углу */
-        });
+      void document.documentElement.requestFullscreen({navigationUI:'hide'}).catch(() => {
+        // Ручное переключение остаётся доступным в настройках.
+      });
     },
     { capture: true, passive: true },
   );

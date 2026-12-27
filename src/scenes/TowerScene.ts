@@ -136,7 +136,7 @@ export class TowerScene extends BaseScene {
     // интерфейс
     this.dialog = new DialogBox(this, 124, true);
     this.fieldHud('02   /   Башня у станции', 0xffae73);
-    this.branchText = this.pinToScreen(this.text(W - 25, 6, '', { size: 6, color: P.gold, shadow: P.ink, origin: [1, 0] }).setDepth(90));
+    this.branchText = this.pinToScreen(this.text(this.hudRight, 6, '', { size: 6, color: P.gold, shadow: P.ink, origin: [1, 0] }).setDepth(90));
     this.refreshBranches();
 
     this.onKey((a, e) => this.onDown(a, e), (a) => this.held.delete(a));

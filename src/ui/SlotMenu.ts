@@ -71,7 +71,7 @@ export class SlotMenu {
     });
     this.footer.setText(inputHint(this.confirming
       ? `Перезаписать слот ${this.sel + 1}? ПРОБЕЛ — да · ESC — нет`
-      : '↑ ↓ выбрать · ПРОБЕЛ — ' + (this.mode === 'save' ? 'сохранить' : 'загрузить') + ' · ESC — назад', this.confirming ? `Перезаписать слот ${this.sel + 1}? «Выбрать» — да, «Назад» — нет` : 'Коснись нужного слота'));
+      : '↑ ↓ выбрать · ПРОБЕЛ — ' + (this.mode === 'save' ? 'сохранить' : 'загрузить') + ' · ESC — назад', this.confirming ? `Перезаписать слот ${this.sel + 1}? Коснись слота ещё раз или нажми «Назад»` : 'Коснись нужного слота'));
     this.footer.setColor(this.confirming ? P.hurt : P.pencil);
   }
 

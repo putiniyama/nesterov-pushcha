@@ -22,14 +22,21 @@ with sync_playwright() as p:
     t.evaluate('window.scene=()=>game.scene.getScenes(true)[0]')
     def tap(code):
         t.locator('#touch-pad [data-code="'+code+'"]:visible').tap()
+    def tap_game(x,y):
+        r=t.locator('#game canvas').bounding_box()
+        if t.evaluate("document.getElementById('game-shell').classList.contains('mobile-portrait')"):
+            u,v=1-y/180,x/320
+        else:
+            u,v=x/320,y/180
+        t.touchscreen.tap(r['x']+u*r['width'],r['y']+v*r['height'])
     def check_bounds():
         assert t.evaluate("""()=>{
           const controls=[...document.querySelectorAll('#touch-dpad,#touch-pad button')].filter(b=>b.offsetWidth);
           const game=document.querySelector('#game canvas').getBoundingClientRect();
-          return controls.length>0 && controls.every(b=>{
+          return Math.abs(game.width-innerWidth)<2 && Math.abs(game.height-innerHeight)<2 &&
+            Math.abs(game.left)<2 && Math.abs(game.top)<2 && controls.every(b=>{
             const r=b.getBoundingClientRect();
             return r.x>=0&&r.y>=0&&r.width>=44&&r.height>=44&&r.right<=innerWidth&&r.bottom<=innerHeight&&
-              (r.right<=game.left+1||r.left>=game.right-1||r.bottom<=game.top+1||r.top>=game.bottom-1)&&
               b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
           })
         }""")
@@ -55,7 +62,7 @@ with sync_playwright() as p:
     t.wait_for_timeout(600)
     capture('portrait')
     check_bounds()
-    assert t.evaluate("()=>{const r=game.canvas.getBoundingClientRect(); return Math.max(r.width,r.height)>Math.max(innerWidth,innerHeight)*.65}")
+    assert t.evaluate("()=>!document.fullscreenEnabled || !!document.fullscreenElement")
     t.keyboard.down('Escape')
     t.wait_for_function('()=>scene().escAt>0')
     t.evaluate("game.events.emit('blur')")
@@ -76,9 +83,14 @@ with sync_playwright() as p:
     tap('Space')
     tap('Space')
     wait('Select')
-    tap('Space')
+    t.wait_for_timeout(400)
+    check_bounds()
+    capture('select')
+    tap_game(53,78)
     wait('Detail')
-    tap('Space')
+    t.wait_for_timeout(400)
+    capture('detail')
+    tap_game(136,160)
     wait('Map')
     t.wait_for_function('()=>scene().dialog.active')
     t.keyboard.down('Space')
@@ -94,15 +106,15 @@ with sync_playwright() as p:
     t.wait_for_timeout(300)
     check_bounds()
     capture('map')
-    tap('KeyJ')
+    tap_game(195,9)
     wait('Journal')
-    tap('Escape')
+    tap_game(257,10)
     wait('Map')
-    tap('KeyB')
+    tap_game(51,60)
     wait('Album')
-    tap('Escape')
+    tap_game(257,20)
     wait('Map')
-    tap('Space')
+    tap_game(45,168)
     wait('LocationIntro')
     tap('Space')
     wait('Opushka')
@@ -137,12 +149,24 @@ with sync_playwright() as p:
     t.evaluate("()=>{scene().touchOverlay=undefined;scene().mode='dodge';scene().focus=2}")
     t.wait_for_selector('#touch-pad[data-mode=dodge]')
     check_bounds()
+    x,y=center('#touch-dpad')
     a,b=center('[data-code=KeyC]')
     touch('touchStart',(x+32,y))
     touch('touchStart',(x+32,y),(a,b))
     t.wait_for_function("()=>scene().held.has('right') && scene().held.has('slow')")
     capture('two-fingers')
     touch('touchCancel')
+    t.wait_for_function('()=>!scene().held.size',timeout=3500)
+    # После поворота во время боя координаты пальцев меняются вместе с холстом.
+    t.set_viewport_size({'width':390,'height':844})
+    t.wait_for_timeout(650)
+    check_bounds()
+    x,y=center('#touch-dpad')
+    a,b=center('[data-code=KeyC]')
+    touch('touchStart',(x,y+32))
+    touch('touchStart',(x,y+32),(a,b))
+    t.wait_for_function("()=>scene().held.has('right') && scene().held.has('slow')",timeout=3500)
+    touch('touchEnd')
     t.wait_for_function('()=>!scene().held.size',timeout=3500)
     assert not errors,errors
     print('Touch, rotation, keyboard, new game, album, journal, joystick and multitouch OK',flush=True)

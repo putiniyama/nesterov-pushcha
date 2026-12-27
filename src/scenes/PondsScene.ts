@@ -125,7 +125,7 @@ export class PondsScene extends BaseScene {
     this.dialog = new DialogBox(this, 124, true);
     this.choice = new ChoiceBox(this, true);
     this.fieldHud('4. Чистые Пруды', 0x95ebd0);
-    this.hud = this.pinToScreen(this.text(W - 25, 6, '', { size: 6, color: P.gold, shadow: P.ink, origin: [1, 0] }).setDepth(90));
+    this.hud = this.pinToScreen(this.text(this.hudRight, 6, '', { size: 6, color: P.gold, shadow: P.ink, origin: [1, 0] }).setDepth(90));
     this.refreshHud();
 
     this.onKey((a, e) => this.onDown(a, e), (a) => this.held.delete(a));

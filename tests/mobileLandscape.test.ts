@@ -101,7 +101,10 @@ test('attachPhaserLandscape корректно центрирует и пере�
       height: 941,
       parent: { clientWidth: 844, clientHeight: 390 },
       parentSize,
-      displaySize: { width: 693, height: 390 },
+      displaySize: {
+        width: 693, height: 390, aspectMode: 3,
+        setAspectMode(mode: number) {this.aspectMode=mode; return this;},
+      },
       getParentBounds: () => false,
       updateCenter: () => {
         canvasStyle.marginLeft = 'BROKEN';
@@ -109,6 +112,10 @@ test('attachPhaserLandscape корректно центрирует и пере�
       },
       refresh() {
         this.getParentBounds();
+        if(this.displaySize.aspectMode===0) {
+          this.displaySize.width=parentSize.width;
+          this.displaySize.height=parentSize.height;
+        }
         this.updateCenter();
       },
     };
@@ -117,10 +124,10 @@ test('attachPhaserLandscape корректно центрирует и пере�
     };
     const fakeGame = {
       canvas: {
-        offsetWidth: 693,
+        get offsetWidth() {return fakeScale.displaySize.width;},
         offsetHeight: 390,
         style: canvasStyle,
-        getBoundingClientRect: () => ({ left: 0, top: 75, width: 390, height: 693 }),
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 390, height: 844 }),
       },
       scale: fakeScale,
       input: fakeInput,
@@ -129,15 +136,16 @@ test('attachPhaserLandscape корректно центрирует и пере�
 
     attachPhaserLandscape(fakeGame as never);
 
-    // parentSize должен стать альбомным (844×390), а холст 693×390 — встать ровно по центру (+75px, 0px)
+    // Холст занимает всю поверхность после поворота, без отступов.
+    assert.equal(fakeScale.displaySize.width,844);
     assert.equal(parentSize.width, 844);
     assert.equal(parentSize.height, 390);
-    assert.equal(canvasStyle.marginLeft, '75px');
+    assert.equal(canvasStyle.marginLeft, '0px');
     assert.equal(canvasStyle.marginTop, '0px');
 
-    // Касание в визуальный верх-право экрана (390, 75) должно попасть в (0, 0) игры
+    // Касание в визуальный верх-право экрана (390, 0) должно попасть в (0, 0) игры
     const pointer = { position: { x: -1, y: -1 }, prevPosition: { x: 0, y: 0 }, smoothFactor: 0 };
-    (fakeInput.transformPointer as (p: typeof pointer, x: number, y: number, m: boolean) => void)(pointer, 390, 75, false);
+    (fakeInput.transformPointer as (p: typeof pointer, x: number, y: number, m: boolean) => void)(pointer, 390, 0, false);
     assert.deepEqual(pointer.position, { x: 0, y: 0 });
   } finally {
     if (prevDoc === undefined) delete (globalThis as Record<string, unknown>).document;

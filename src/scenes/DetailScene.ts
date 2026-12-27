@@ -57,8 +57,8 @@ export class DetailScene extends BaseScene {
 
     this.text(258,137,'+'+Math.floor(h.stats.mag/2)+'% пощады',{size:5.5,color:P.gold});
     this.opts = ['Это я', 'Назад'].map((s, i) => this.text(x + i * 70, 156, s, { size: 8 }));
-    this.text(W / 2, H - 2, inputHint('← → выбрать    ПРОБЕЛ — подтвердить','Коснись варианта или нажми «Выбрать»'), { size: 5, color: P.pencil, origin: [0.5, 1] });
-    this.opts.forEach((t,i)=>t.setInteractive({useHandCursor:true}).on('pointerdown',()=>{
+    this.text(W / 2, H - 2, inputHint('← → выбрать    ПРОБЕЛ — подтвердить','Коснись варианта'), { size: 5, color: P.pencil, origin: [0.5, 1] });
+    this.opts.forEach((t,i)=>this.add.zone(t.x+22,160,63,19).setInteractive({useHandCursor:true}).on('pointerdown',()=>{
       if (this.leaving) return;
       this.choice=i;
       this.handle('confirm');

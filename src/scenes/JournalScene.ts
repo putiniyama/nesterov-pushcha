@@ -101,7 +101,9 @@ export class JournalScene extends BaseScene {
     };
     link(58,'←  Назад',()=>turn(-1));
     link(262,'Дальше  →',()=>turn(1));
-    this.text(301,4,inputHint('Esc   Карта','Карта'),{size:7,origin:[1,0]}).setInteractive({useHandCursor:true}).on('pointerdown',()=>this.go('Map'));
+    this.text(this.hudRight+6,4,inputHint('Esc   Карта','Карта'),{size:7,origin:[1,0]});
+    this.add.zone(this.hudRight-13,10,48,20)
+      .setInteractive({useHandCursor:true}).on('pointerdown',()=>this.go('Map'));
     render();
     this.onKey((a,e)=>{
       if (e.repeat) return;
