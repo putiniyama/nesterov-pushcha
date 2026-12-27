@@ -4,9 +4,9 @@ export function beast(id:string,f:Frame,phase?:number){
   const a=new Ink(),deer=id==='deer',wolf=id==='wolf',horse=id==='stallion';
   const cast=f==='cast',ready=f==='ready',hurt=f==='hurt',happy=f==='happy';
   const goldCoat=horse && happy;
-  const light=goldCoat?snow:deer?white:wolf?sky:ice;
-  const fur=goldCoat?sun:deer?ice:wolf?blue:sky;
-  const shade=goldCoat?gold:deer?sky:wolf?dark:blue;
+  const light=goldCoat?snow:deer?white:wolf?sky:'#dadbe1';
+  const fur=goldCoat?sun:deer?ice:wolf?blue:'#aaa9b5';
+  const shade=goldCoat?gold:deer?sky:wolf?dark:'#716e81';
   const mane=goldCoat?bronze:deer?blue:dark;
   const rise=cast?3:ready?-2:hurt?1:f==='breath'||f==='recover'?1:0;
   const h=wolf?10:0;

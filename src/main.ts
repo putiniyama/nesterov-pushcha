@@ -54,6 +54,12 @@ async function start(): Promise<void> {
     scene: [BootScene, TitleScene, IntroScene, QuestionScene, SelectScene, EditorScene, DetailScene, MapScene, AlbumScene, JournalScene, RevisitScene, LocationIntroScene, OpushkaScene, TowerScene, PolyanaScene, PondsScene, BridgeScene, JourneyScene, BattleScene, EndingScene],
   });
 
+  window.addEventListener('game-help', event => {
+    if ((event as CustomEvent<boolean>).detail) {
+      game.events.emit(Phaser.Core.Events.BLUR);
+      game.pause();
+    } else game.resume();
+  });
   attachPhaserLandscape(game);
 
   // Доступ к игре из консоли браузера: удобно отлаживать и прогонять сцены.

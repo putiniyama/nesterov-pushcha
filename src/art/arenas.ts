@@ -1,5 +1,8 @@
 import type Phaser from 'phaser';
-import { GALLERY, YARD } from './tower';
+import { FLOOR as pasture } from './polyana';
+import { FLOOR as ponds } from './ponds';
+import { sceneryProp } from './contact';
+import { GALLERY, YARD, dawn } from './tower';
 import { hash, makeCanvas } from './pixels';
 
 export type TowerLevel = 'yard' | 'stairs' | 'gallery';
@@ -40,7 +43,7 @@ function masonry(c:Context,l:number,t:number,w:number,h:number) {
 }
 
 function arch(c:Context,door:boolean) {
-  const r=door?24:9, y=door?42:31;
+  const r=door?24:6, y=door?42:31;
   const shape=(radius:number)=>{
     c.beginPath(); c.arc(160,y,radius,Math.PI,Math.PI*2);
     c.lineTo(160+radius,80); c.lineTo(160-radius,80); c.closePath();
@@ -69,9 +72,8 @@ function arch(c:Context,door:boolean) {
       c.beginPath(); c.arc(x,55,1.7,0,7); c.strokeStyle='#efb860'; c.lineWidth=1; c.stroke();
     }
   }else{
-    const glow=c.createLinearGradient(0,22,0,70);
-    glow.addColorStop(0,'#ffd58b'); glow.addColorStop(1,'#8a4234');
-    c.fillStyle=glow; c.fillRect(153,24,14,43);
+    rect(c,155,25,10,43,'#151c2d');
+    rect(c,156,26,1,41,'#354258');
     for(let x=157;x<167;x+=5)rect(c,x,22,1,45,'#282438');
     for(let j=31;j<68;j+=9)rect(c,151,j,18,1.5,'#282438');
   }
@@ -126,7 +128,7 @@ function tower(c:Context,level:TowerLevel) {
       masonry(c,x,80-h,w,h); rect(c,x,79-h,w,1.5,'#efac7a');
     }
   }else{
-    const l=door?36:58;
+    const l=door?36:48;
     masonry(c,l,0,320-l*2,80);
     for(const x of [l+9,293-l]){
       rect(c,x-2,0,21,80,'#42193066');
@@ -139,20 +141,38 @@ function tower(c:Context,level:TowerLevel) {
     }
     arch(c,door);
   }
-  paving(c,level);
-  if(level==='stairs'){
-    for(let i=0;i<11;i++){
-      const x=76-i*8,y=80-i*4;
-      rect(c,x-8,y,9,82-y,'#363548');
-      rect(c,x-8,y,8,3,'#939398');rect(c,x-8,y,8,1,'#f6d7a9');
-      rect(c,x-8,y-14,1.5,15,'#262638');
-      rect(c,x-8,y-15,9,1.5,'#302834');
-      const r=270+i*5;
-      rect(c,r,80,5,40,'#313349');
-      rect(c,r,80+i*3,5,3,'#88858c');rect(c,r,80+i*3,5,1,'#ffdbaf');
-      rect(c,r+4,66+i*3,1.5,15,'#262638');rect(c,r,66+i*3,6,1.5,'#302834');
-    }
+  if(level!=='stairs'){
+    paving(c,level);
+    return;
   }
+  // Дальний конец настила скрывается за левой гранью башни.
+  masonry(c,48,80,224,14);
+  rect(c,48,80,224,2,'#633238');
+  rect(c,50,82,220,1,'#da8758');
+  for(let i=12;i>=0;i--){
+    const t=i/12;
+    const x=75-Math.sin(t*2.7)*57,y=92-t*45;
+    const w=30-16*t;
+    rect(c,x,y,w,94-y,'#373748');
+    rect(c,x,y,1,94-y,'#4e4a5a');
+    rect(c,x,y,w,3,'#939398');
+    rect(c,x,y,w,1,'#e4cbaa');
+    rect(c,x,y-14,1.5,15,'#262638');
+    const next=Math.min(1,t+1/12);
+    c.beginPath();
+    c.moveTo(x,y-14);
+    c.lineTo(75-Math.sin(next*2.7)*57,78-next*45);
+    c.strokeStyle='#302834';
+    c.lineWidth=1.5;
+    c.stroke();
+  }
+  c.save();
+  c.translate(0,40);
+  c.scale(1,2/3);
+  paving(c,level);
+  c.restore();
+  rect(c,0,92,320,2,'#262638');
+  rect(c,0,92,320,.5,'#dcc4a1');
 }
 
 function garden(c:Context) {
@@ -177,14 +197,50 @@ export function arena(scene: Phaser.Scene, level:TowerLevel|'garden') {
   if(!scene.textures.exists(key)){
     const [canvas,c]=makeCanvas(960,360);
     c.scale(3,3);
-    const f=scene.textures.getFrame('treeline',level==='garden'?'0':'1');
-    c.drawImage(f.source.image!,f.cutX,f.cutY+3,f.cutWidth,f.cutHeight-6,0,0,320,level==='gallery'?78:88);
     if(level==='garden'){
+      const f=scene.textures.getFrame('treeline','0');
+      c.drawImage(f.source.image!,f.cutX,f.cutY+3,f.cutWidth,f.cutHeight-6,0,0,320,88);
       const pine=scene.textures.getFrame('foliage','op_pine');
       for(const [x,size] of [[0,60],[95,47],[271,63]])c.drawImage(pine.source.image!,pine.cutX,pine.cutY,pine.cutWidth,pine.cutHeight,x,77-size,size,size);
       garden(c);
-    }else tower(c,level);
+    }else{
+      dawn(c,320,level==='yard'?65:level==='stairs'?45:26,95);
+      tower(c,level);
+    }
     scene.textures.addCanvas(key,canvas);
   }
   scene.add.image(0,0,key).setOrigin(0).setDisplaySize(320,120);
+}
+
+export function corner(id:2|3,x:number,y:number) {
+  const [left,top,w,h]=id===2?pasture:ponds;
+  return {right:x>=left+w/2, bottom:y>=top+h/2};
+}
+
+// Нижний край кадра всегда на суше, даже у дальнего пруда.
+export function cornerArena(scene:Phaser.Scene,id:2|3,x:number,y:number){
+  const {right,bottom}=corner(id,x,y);
+  const field=id===2;
+  const width=field?pasture[2]:ponds[2];
+  const cameraY=bottom?164:field?9:15;
+  scene.add.image(right?320-width:0,-cameraY,field?'py_ground':'pd_ground')
+    .setOrigin(0).setDisplaySize(width,300);
+  const prop=(key:string,x:number,y:number)=>sceneryProp(scene,x,y,key).setDepth(2);
+  if(field){
+    scene.add.image(right?0:170,bottom?68:90,'py_fence').setOrigin(0,1).setDisplaySize(150,13);
+    if(bottom && !right){
+      prop('py_appletree',64,79);
+      prop('py_trough',190,53);
+    }else if(bottom){
+      prop('py_hay',268,86);
+      prop('op_stump',154,82);
+    }else if(!right)prop('py_rail',188,87);
+  }else if(bottom){
+    prop('pd_gazebo',right?42:278,63);
+    prop(right?'pd_bench':'op_sign',right?178:50,86);
+    prop('op_bush',right?296:14,88);
+  }else if(right){
+    prop('pd_maple',286,86);
+    prop('pd_mailbox',159,83);
+  }else prop('pd_blossom',35,85);
 }

@@ -18,7 +18,7 @@ import { drawTitleBg, drawFogStrip } from '../art/scenes';
 import { drawMapColor } from '../art/map';
 import { P } from '../art/palette';
 import { sparkGrid, strawBullet, seedBullet, hatBullet, sparkle, exclaim, itemIcon, hayPile } from '../art/battle';
-import { OP, drawOpushka, treeGrid, pineGrid, bushGrid, stumpGrid, rockGrid, logGrid, signGrid, signpostGrid, pumpkinGrid, butterflyGrid } from '../art/opushka';
+import { OP, drawOpushka, treeGrid, pineGrid, bushGrid, stumpGrid, rockGrid, logGrid, signGrid, signpostGrid, gardenPumpkin, pumpkinGrid, butterflyGrid } from '../art/opushka';
 import { rustBullet, arrowBullet, dustBullet, featherBullet, puffBullet, flakeBullet, crumbBullet, beakBullet, birdBullet } from '../art/enemies';
 import { drawTower, yardFence, drawStepsCanvas, GAPS, nestGrid, branchGrid, oilGrid, toolboxGrid, benchGrid, lampGrid } from '../art/tower';
 import {
@@ -64,6 +64,10 @@ export class BootScene extends Phaser.Scene {
     }
 
     this.sheet('stork', storkPoses.map((n) => ({ name: n, grid: storkFrame(n) })), STORK_W, STORK_H);
+    this.sheet('mistStork', storkPoses.slice(0,4).map(name=>({name,grid:storkFrame(name)})), STORK_W, STORK_H);
+    for(const [suffix,frames,frameRate] of [['walk',['step1','idle','step2','idle'],8],['idle',['idle','idle2'],2]] as const){
+      this.anims.create({key:'mistStork-'+suffix,frames:frames.map(frame=>({key:'mistStork',frame})),frameRate,repeat:-1});
+    }
     this.anims.create({ key: 'stork-walk', frames: ['step1', 'idle', 'step2', 'idle'].map(frame => ({ key: 'stork', frame })), frameRate: 8, repeat: -1 });
 
     for (const k of ['tracker', 'musician', 'master'] as const) this.sheet(`locked_${k}`, [{ name: 'down0', grid: lockedHero(k) }], HERO_W, HERO_H);
@@ -105,6 +109,7 @@ export class BootScene extends Phaser.Scene {
     this.textures.addCanvas('op_ground', this.landscape(drawOpushka(),0));
     const op: [string, () => PixelGrid][] = [['op_tree', treeGrid], ['op_pine', pineGrid], ['op_bush', bushGrid], ['op_stump', stumpGrid], ['op_rock', rockGrid], ['op_log', logGrid], ['op_sign', signGrid], ['op_signpost', signpostGrid], ['op_pumpkin', pumpkinGrid]];
     for (const [k, f] of op) this.single(k, f());
+    this.single('garden_pumpkin', gardenPumpkin());
     this.textures.addCanvas('garden_rail', fenceCanvas(OP.garden.w));
     // Водонапорная башня
     this.textures.addCanvas('yard_fence', yardFence());
@@ -114,6 +119,9 @@ export class BootScene extends Phaser.Scene {
     for (const [k, fn] of tw) this.single(k, fn());
 
     // Ясная Поляна
+    const rider=enemyGrid('stallion','idle');
+    rider.data.forEach((color,i)=>{ if(color)rider.data[i]='#090812'; });
+    this.sheet('night_rider',[{name:'idle',grid:rider}],edge,edge);
     this.textures.addCanvas('py_ground', this.landscape(drawPolyana(),2));
     const {y, h, gateTop, gateBot} = PADDOCK;
     this.textures.addCanvas('py_gate', gateCanvas());
@@ -181,6 +189,7 @@ export class BootScene extends Phaser.Scene {
   // Накладываем дальний план, оставляя игровые дорожки, двери и лестницы на своих местах.
   private landscape(base:HTMLCanvasElement,id:number){
     const result=detailTerrain(base);
+    if(id===1)return result;
     const out=result.getContext('2d')!;
     const {width:w,height:h}=result;
     const sheet=this.textures.get('treeline');
@@ -188,51 +197,41 @@ export class BootScene extends Phaser.Scene {
     const layer=document.createElement('canvas');
     layer.width=w;layer.height=h;
     const ctx=layer.getContext('2d')!;
-    const band=[140,244,196,214][id];
-    const width=id===0?w/3:w;
-    const y=id===1?704-band:0;
+    const band=[140,0,266,214][id];
+    const width=id===0?w/3:id===2?1456:w;
+    const y=id===2?196-band:0;
     for(let i=0;i<(id===0?3:1);i++){
       ctx.save();
-      ctx.translate(i*width+(i%2?width:0),y);
+      ctx.translate(id===2?(w-width)/2:i*width+(i%2?width:0),y);
       if(i%2)ctx.scale(-1,1);
       ctx.drawImage(sheet.getSourceImage() as HTMLImageElement,f.cutX,f.cutY+3,f.cutWidth,f.cutHeight-6,0,0,width,band);
       ctx.restore();
     }
     ctx.globalCompositeOperation='destination-in';
     const blend=ctx.createLinearGradient(0,y,0,y+band);
-    if(id===1){
-      for(let i=0;i<20;i++){
-        const t=i/20;
-        blend.addColorStop(.6*t,'rgba(0,0,0,'+t*t*(3-2*t)+')');
-      }
-    }
-    blend.addColorStop(id===0 ? .65 : id===1 ? .6 : .91,'white');
-    blend.addColorStop(1,id===1?'white':'transparent');
+    blend.addColorStop(id===0 ? .65 : .91,'white');
+    blend.addColorStop(1,'transparent');
     ctx.fillStyle=blend;
     ctx.fillRect(0,0,w,h);
-    if(id===1){
-      ctx.clearRect(340,0,280,h);
-      for(const top of [145,245,336])ctx.clearRect(336,top*2,288,top===336?36:8);
-    }
     out.drawImage(layer,0,0);
     if(id===2){
       // Табличка на фасаде у левых ворот конюшни.
-      const x=PY.plate.x*2-19, y=PY.plate.y*2-31;
+      const x=PY.plate.x*2-11, y=PY.plate.y*2-36;
       out.fillStyle='#3c2120';
-      out.fillRect(x,y,38,16);
+      out.fillRect(x,y,22,10);
       out.fillStyle='#fcd58a';
-      out.fillRect(x+2,y+2,34,12);
+      out.fillRect(x+1,y+1,20,8);
       out.fillStyle='#915427';
-      for(let i=0;i<6;i++)out.fillRect(x+5+i*5,y+5,3,6);
+      for(let i=0;i<6;i++)out.fillRect(x+3+i*3,y+3,2,4);
     }
-    if(id!==1){
+    {
       const sun=out.createLinearGradient(0,0,w,h);
       for(let i=0;i<=20;i++)sun.addColorStop(i/20,['#fbb54121','#0a17351a','#ffb54106','#ffe29630','#0a143f1b'][i%5]);
       out.fillStyle=sun;
       out.fillRect(0,0,w,h);
       for(let i=0;i<Math.floor(w*h/265);i++){
         const x=i*413%w,y=Math.floor(h*(.5+.48*Math.sin(i*317.21)));
-        if(y<band||id===3&&((x-220)**2+(y-392)**2<17000||(x-904)**2+(y-412)**2<17000))continue;
+        if(y<band+(id===2?-70:0)||id===3&&((x-220)**2+(y-392)**2<17000||(x-904)**2+(y-412)**2<17000))continue;
         out.fillStyle=['#ffc85b88','#b0bb5f88','#cf713e99','#08172077'][i%4];
         out.fillRect(x,y,2+i%4,2);
         out.fillRect(x+1,y-1,2,1);
@@ -247,6 +246,16 @@ export class BootScene extends Phaser.Scene {
     c.height=fh;
     const ctx=c.getContext('2d')!;
     frames.forEach(({grid},i)=>grid.drawTo(ctx,i*fw,0,1,false));
+    if (key==='mistStork' || key==='mistStorkb') {
+      ctx.globalCompositeOperation='destination-in';
+      const fade=key==='mistStork'
+        ? ctx.createLinearGradient(0,18.5,0,26.5)
+        : ctx.createLinearGradient(0,47.5,0,69.5);
+      fade.addColorStop(0,'white');
+      fade.addColorStop(1,'rgba(255,255,255,.5)');
+      ctx.fillStyle=fade;
+      ctx.fillRect(0,0,c.width,c.height);
+    }
     const texture=this.textures.addCanvas(key,c)!;
     frames.forEach(({name},i)=>texture.add(name,0,i*fw,0,fw,fh));
   }
@@ -295,12 +304,14 @@ export class BootScene extends Phaser.Scene {
         key:key+suffix,frameRate:20,repeat:-1,
         frames:poses.map(([frame,ms])=>({key,frame,duration:ms-50})),
       });
-      const pace=key==='storkb'?480:frames===heroFrames?650:800;
+      const bird=key==='storkb'||key==='mistStorkb';
+      const pace=bird?480:frames===heroFrames?650:800;
       loop('-rest',[['idle',pace],['breath',400],['idle',pace+320],['blink',110],['idle',450],['breath',360]]);
-      if(frames===heroFrames && key!=='storkb')loop('-write',[['act',200],['write',180]]);
+      if(frames===heroFrames && !bird)loop('-write',[['act',200],['write',180]]);
     };
     for (const {id} of HEROES) register(id+'b',heroFrames,pose=>nikaBattle(pose,id));
     register('storkb',heroFrames,storkBattle);
+    register('mistStorkb',heroFrames,storkBattle);
     for (const id of Object.keys(ENEMIES)) {
       register('boss_'+id,enemyFrames,f=>enemyGrid(id,f));
       if (isShadow(id)) register('keeper_'+id,enemyFrames,f=>residentGrid(id,f));

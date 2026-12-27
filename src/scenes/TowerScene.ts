@@ -124,8 +124,8 @@ export class TowerScene extends BaseScene {
     this.groundShadow(this.nika, 12);
     if (s.guide.present) {
       const birdY=start.x<34?start.y-12:start.y + 2;
-      this.stork = this.add.sprite(Math.max(12,start.x-21),birdY,'stork','idle')
-        .setOrigin(.5,1).setFlipX(true).setDepth(birdY).play('stork-idle');
+      this.stork = this.add.sprite(Math.max(12,start.x-21),birdY,'mistStork','idle')
+        .setOrigin(.5,1).setFlipX(true).setDepth(birdY).play('mistStork-idle');
       this.groundShadow(this.stork, 11);
     }
 
@@ -177,7 +177,7 @@ export class TowerScene extends BaseScene {
 
   private nestKey(): string {
     if (!this.flag('tower_nest')) return 'tw_nest_broken';
-    return this.vaneState() ? 'tw_nest' : 'tw_nest_sketch';
+    return 'tw_nest';
   }
   private guide(): boolean { return !!this.stork && this.s.guide.present; }
   /** Реплика Тимофея, если он рядом, иначе — текст без гида. */
@@ -292,12 +292,12 @@ export class TowerScene extends BaseScene {
     }
     if (!target || (acc < 21 && this.trail.length < 180)) return;
     const d = Math.hypot(target.x - s.x, target.y - s.y);
-    if (d < 0.5) { s.play('stork-idle', true); return; }
+    if (d < 0.5) { s.play('mistStork-idle', true); return; }
     const step = Math.min(d, SPEED * 1.05 * dt);
     const vx = ((target.x - s.x) / d) * step;
     s.x += vx;
     s.y += ((target.y - s.y) / d) * step;
-    s.play(this.canStand(s.x,s.y) ? 'stork-walk' : 'stork-fly', true);
+    s.play(this.canStand(s.x,s.y) ? 'mistStork-walk' : 'stork-fly', true);
     if (Math.abs(vx) > 0.05) s.setFlipX(vx > 0);
     s.setDepth(s.y - 1);
   }
@@ -499,7 +499,7 @@ export class TowerScene extends BaseScene {
 
   private nestInteract(): void {
     if (this.flag('tower_nest')) {
-      this.look(TOWER.look[this.vaneState() ? 'nestDone' : 'nestSketch']);
+      this.look(TOWER.look.nestDone);
       return;
     }
     const have = this.branches();
@@ -516,7 +516,7 @@ export class TowerScene extends BaseScene {
       this.save();
       this.refreshBranches();
       Sfx.sketch();
-      this.replaceNest('tw_nest_sketch');
+      this.replaceNest('tw_nest');
       this.sparkles(TW.nest.x, TW.nest.y - 8, 12, P.white);
       this.time.delayedCall(700, () => {
         const after = () => {

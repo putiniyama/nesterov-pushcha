@@ -114,6 +114,7 @@ with sync_playwright() as p:
         const b=active();
         game.loop.sleep();
         const press=k=>b.onDown(k,{repeat:false});
+        let lastMercy=b.mercy;
         const actors=[b.enemySpr,...b.members.map(m=>m.spr)];
         const origins=actors.map(s=>[s.x,s.y]);
         const observed=actors.map(()=>new Set());
@@ -178,6 +179,9 @@ with sync_playwright() as p:
             }
             b.sys.step(b.time.now+25,25);
             await Promise.resolve();
+            if(b.members.some(m=>m.plan?.cmd==='fight') && b.mercy>lastMercy)
+              throw Error('mercy after strike '+b.enemy.id+' '+b.turn);
+            lastMercy=b.mercy;
             if(!b.leaving)actors.forEach((s,j)=>{
               if(s.angle!==0||s.x!==origins[j][0]||s.y!==origins[j][1])
                 throw Error('sliding actor '+s.texture.key+' '+s.frame.name);
@@ -212,32 +216,78 @@ with sync_playwright() as p:
             t.wait_for_function("()=>active().mode==='text'")
 
     if not os.environ.get("BATTLE_FULL"):
-        # Перезапуск после поражения должен вернуть вещи, противника и здоровье.
+        # Урон после защиты, выход из первого боя и перенос ОЗ во второй.
+        cfg=dict(enemy='draft',returnTo='Tower',returnData=dict(id=1,enemy='draft',x=229,y=294))
+        t.evaluate('cfg=>prepare(cfg)',cfg)
+        wait_for_intro('draft')
+        remaining=t.evaluate("""()=>{
+          const b=active(), hero=b.members[0];
+          const original=b.mercy;
+          const act=b.enemy.acts.find(a=>a.who==='stork' && a.mercy);
+          hero.plan={cmd:'fight'};
+          if(!b.actionHint(act).includes('не растёт'))throw Error('strike hint');
+          b.addMercy(act.mercy);
+          b.addMercy(5);
+          if(b.mercy!==original)throw Error('mixed turn');
+          hero.plan=undefined;
+          b.addMercy(5);
+          if(b.mercy!==original+5)throw Error('next turn mercy');
+          const random=Math.random;
+          try {
+            let sequence=0;
+            Math.random=()=>sequence++<2 ? 0 : random();
+            const base=Math.max(1,b.enemy.atk+b.stats.damage-hero.def);
+            b.hitSpark();
+            if(hero.maxHp-hero.hp!==2*base)throw Error('damage');
+            b.invuln=0;
+            hero.defending=true;
+            sequence=0;
+            b.hitSpark();
+            if(hero.maxHp-hero.hp!==2*base+2*Math.ceil(base/2))throw Error('defence');
+          } finally { Math.random=random; }
+          b.ended=true;
+          void b.finish('spare');
+          return hero.hp;
+        }""")
+        t.wait_for_function("()=>game.scene.isActive('Tower')")
+        assert t.evaluate("persisted().hp")==remaining
+        t.evaluate("""()=>{active().scene.start('Battle',{
+          enemy:'pigeon',returnTo:'Tower',returnData:{id:1,enemy:'pigeon',x:245,y:194}
+        })}""")
+        wait_for_intro('pigeon')
+        assert t.evaluate("active().members[0].hp")==remaining
+        print('Damage and HP across battles OK',flush=True)
+
+        # Ноль у Ники заканчивает бой даже с живым Тимофеем.
         cfg=dict(enemy='vane',returnTo='Tower',returnData=dict(id=1,enemy='vane'))
         t.evaluate('cfg=>prepare(cfg)',cfg)
         wait_for_intro('vane')
-        before=t.evaluate('snapshot()')
-        t.evaluate("""async()=>{
-          const b=active(), press=k=>b.onDown(k,{repeat:false});
-          game.loop.sleep();
-          try{
-            b.items.splice(0,2);
-            b.members.forEach(m=>m.hp=1);
-            for(let n=0;n<600 && !b.leaving;n++){
-              if(b.mode==='cmd'){b.cmdSel=4;press('confirm')}
-              if(b.mode==='text')press('confirm');
-              if(b.mode==='dodge' && b.alive().length)b.hitSpark();
-              b.sys.step(b.time.now+25,25);
-              await Promise.resolve();
-            }
-            if(!b.leaving||b.alive().length)throw Error('loss');
-          }finally{game.loop.wake()}
+        before=t.evaluate('JSON.parse(snapshot()).checkpoint')
+        t.evaluate("""()=>{
+          const b=active();
+          b.items.splice(0,2);
+          b.members[0].hp=1;
+          b.rescued=true;
+          b.protectedByAlbum=false;
+          b.members[1].hp=65;
+          const random=Math.random;
+          try {
+            Math.random=()=>0;
+            b.hitSpark();
+          } finally { Math.random=random; }
+          if(!b.leaving||b.members[0].hp||!b.members[1].hp)throw Error('loss');
         }""")
-        t.wait_for_function("()=>active().mode==='dialog'&&!active().leaving")
-        wait_for_intro('vane')
-        assert t.evaluate('snapshot()')==before
-        assert t.evaluate("active().members.every(m=>m.hp===m.maxHp)&&active().turn===0&&active().enemyHp===active().enemy.hp")
-        print('Retry OK',flush=True)
+        white="()=>getComputedStyle(document.elementFromPoint(10,10)).backgroundColor==='rgb(255, 255, 255)'"
+        t.wait_for_timeout(800)
+        assert t.evaluate(white)
+        t.wait_for_timeout(4400)
+        assert t.evaluate(white)
+        t.wait_for_function("()=>game.scene.isActive('Tower')")
+        t.wait_for_function("()=>!("+white+")()")
+        restored=t.evaluate("JSON.parse(snapshot())")
+        assert restored["items"]==before["items"] and restored.get("hp") is None
+        assert restored["checkpoint"]==before and restored["completed"]==before["completed"]
+        print('Chapter restart OK',flush=True)
 
         # Билет блокируется в финале. Щит альбома и помощь аиста срабатывают по очереди.
         bag=['stamp','horseshoe','feather','berries','ticket']
@@ -272,7 +322,7 @@ with sync_playwright() as p:
                   }
                   expect(done,id);
                 }
-                expect(m.hp===m.maxHp&&m.def===defend+2&&b.mercy===mercy+20,'stats');
+                expect(m.hp===54&&m.def===defend+2&&b.mercy===mercy+20,'stats');
                 b.mode='cmd';b.memberIdx=0;b.cmdSel=2;
                 await b.pickCommand();
                 b.listSel=b.items.indexOf('ticket');press('confirm');
@@ -296,15 +346,16 @@ with sync_playwright() as p:
                         wait_for_intro(enemy)
                         result=t.evaluate("path=>playBattle(path)",path)
                         print(enemy,path,result,flush=True)
-                        if any(result['hp']):break
-                        t.wait_for_function("()=>active().mode==='text'&&!active().leaving")
-                    assert any(result['hp'])
+                        if result['hp'][0]>0:break
+                        t.wait_for_function("key=>game.scene.isActive(key)",arg=places[chapter])
+                    assert result['hp'][0]>0
                     assert result['rounds']>=result['minimum']
                     t.wait_for_function("key=>game.scene.isActive(key)",arg=places[chapter])
                     assert t.evaluate("active().sys.settings.data.result")==path
                     saved=t.evaluate('persisted()')
                     assert saved==t.evaluate("JSON.parse(snapshot())"),(enemy,path,saved)
                     boss=chapter>0 and enemy==group[-1]
+                    assert saved.get('hp')==(None if boss else result['hp'][0])
                     assert saved['completed'][chapter]==(path if boss else None)
                     assert saved['unlocked']==min(8,chapter+int(boss))
                     assert saved['memory']==chapter*2+int(chapter>0 and path=='spare')

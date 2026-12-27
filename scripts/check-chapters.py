@@ -70,6 +70,8 @@ with sync_playwright() as p:
           }
           for(let x=5;x<=90;x+=3)for(let y=130;y<=178;y+=2)
             expect(c.canStand(x,y),'bottom left '+x+','+y);
+          for(let x=880;x<=944;x+=4)for(const y of [72,75,120,146,177])
+            expect(c.canStand(x,y),'right meadow '+x+','+y);
           const {x,y}=c.nika;
           c.nika.setPosition(654,116);
           c.tryMove(0,-2);
@@ -132,7 +134,7 @@ with sync_playwright() as p:
           }
           if(id===1){
             face(TW.nest,TW.nest.y-4);
-            expect(s.flags.includes('tower_nest'),'nest');
+            expect(s.flags.includes('tower_nest') && c.nest.texture.key==='tw_nest','nest');
           }else if(id===2){
             for(const i of [2,0,3,1]){
               face(HORSES[i],HORSES[i].y-4);draw();

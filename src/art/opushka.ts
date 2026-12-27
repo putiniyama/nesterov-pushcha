@@ -53,13 +53,11 @@ export const PROPS: Prop[] = [
   { key: 'op_pumpkin', x: 684, y: 106, solid: [8, 4] },
 ];
 
-/** Прямоугольники, куда нельзя зайти: кромка леса, огород, сужение у выхода. */
+/** Прямоугольники, куда нельзя зайти: кромка леса, огород и предметы. */
 export function walls(): [number, number, number, number][] {
   const r: [number, number, number, number][] = [
     [-20, 0, 20, OP_H], // левый край
     [0, 0, OP_W, 68], // лес сверху
-    [880, 0, 100, 76], // лес смыкается у тропинки
-    [880, 118, 100, 70],
     [OP.garden.x, OP.garden.y - 2, OP.garden.w, 2],
     [OP.garden.x, OP.garden.y + OP.garden.h - 1, OP.garden.w, 2],
     [OP.scarecrow.x - 3, OP.scarecrow.y - 4, 6, 4], // столб пугала
@@ -149,16 +147,6 @@ export function drawOpushka(): HTMLCanvasElement {
       disc(ctx, x + Math.floor(j * 5), row + Math.floor(j * 6), r - Math.floor(j * 2), col);
       px(ctx, x + 1, row - r + 3, P.grass2);
     }
-
-  // у выхода лес смыкается: сверху и снизу стена, посередине — тропинка
-  for (let x = 876; x < OP_W + 8; x += 7) {
-    for (let y = 36; y < 74; y += 8) disc(ctx, x + Math.floor(hash(x, y, 13) * 4), y, 6, hash(x, y, 14) > 0.5 ? P.forest : P.forest3);
-    for (let y = 124; y < OP_H + 6; y += 8) disc(ctx, x + Math.floor(hash(x, y, 15) * 4), y, 6, hash(x, y, 16) > 0.5 ? P.forest2 : P.forest);
-  }
-  // тень в просвете тропинки — туда уходит дорога
-  for (let y = 76; y < 120; y++)
-    for (let x = 930; x < OP_W; x++)
-      if (hash(x, y, 17) < (x - 930) / 34) px(ctx, x, y, (x + y) % 2 ? P.forest3 : P.meadowDark);
 
   moonWash(ctx);
   // Свет сквозь просветы в кронах ложится на опушку узкими полосами.
@@ -276,6 +264,19 @@ export function pumpkinGrid(): PixelGrid {
   g.rect(2, 3, 1, 2, P.pumpkinLight);
   g.rect(4, 0, 2, 1, P.stem);
   g.set(6, 0, P.grass2).set(7, 1, P.grass);
+  return g.outline();
+}
+
+export function gardenPumpkin(): PixelGrid {
+  const g = new PixelGrid(18,16);
+  g.rect(8,0,2,5,P.stem).rect(9,0,3,1,P.stem).rect(5,1,3,2,P.grass2);
+  for (const [cx,r] of [[4,3],[13,3],[6,4],[11,4],[9,3]]) {
+    for(let i=-r;i<=r;i++){
+      const dy=Math.round(Math.sqrt(1-(i/(r+.3))**2)*(cx===9?6:5));
+      g.rect(cx+i,9-dy,1,2*dy+1,i===r||i===-r?'#943724':i<0?'#fb9133':'#d96021');
+      if(dy>3)g.set(cx+i,10-dy,'#ffc252').set(cx+i,9+dy,'#943724');
+    }
+  }
   return g.outline();
 }
 

@@ -53,8 +53,9 @@ test('При стирании главы загадка меняется, пра
     assert.equal(b.options[b.answer],LOCATIONS[i].name);
   }
 });
-test('Перо лечит все роли полностью',()=>{
-  for(const h of HEROES)assert.ok(ITEMS.feather.heal>=h.stats.hp);
+test('Лечение предметами уменьшено вдвое с округлением до целых ОЗ',()=>{
+  assert.deepEqual(['pie','berries','feather'].map(k=>ITEMS[k].heal),[20,10,53]);
+  for(const h of HEROES)assert.ok(ITEMS.feather.heal<h.stats.hp);
 });
 test('Мастер может исправить потерю перед финалом, пощада после фиксации пути её не отменяет',()=>{
   const s=newGame('master',newMeta());

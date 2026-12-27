@@ -22,8 +22,8 @@ export const PY = {
   stallion: { x: 588, y: 160 },
   apple: { x: 114, y: 250 },
   trough: { x: 196, y: 214 },
-  door: { x: 148, y: 92 },
-  plate: { x: 172, y: 92 },
+  door: { x: 124, y: 92 },
+  plate: { x: 144, y: 92 },
   hay: { x: 572, y: 262 },
 };
 

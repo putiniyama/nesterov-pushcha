@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { newGame, newMeta, completeLocation, setFlag } from '../src/state/GameState';
+import { beginChapter, restartChapter, newGame, newMeta, completeLocation, setFlag } from '../src/state/GameState';
 import { Storage, Slots } from '../src/state/storage';
 
 test('Слоты и автосохранение независимы, миграция исправляет координаты, предметы и старые поля',t=>{
@@ -21,6 +21,27 @@ test('Слоты и автосохранение независимы, мигр�
     setFlag(s,'album_'+n);
     assert.ok(Slots.save(n,s));
   }
+  const chapter=structuredClone(s);
+  chapter.current=3;
+  beginChapter(chapter,3);
+  chapter.hp=17;
+  chapter.items.pop();
+  setFlag(chapter,'ponds_poem');
+  Storage.save(chapter);
+  const resumed=Storage.loadSave()!;
+  assert.deepEqual(resumed,chapter);
+  beginChapter(resumed,3);
+  assert.equal(resumed.hp,17);
+  const reset=restartChapter(resumed);
+  assert.equal(reset.hp,undefined);
+  assert.deepEqual(reset.items,s.items);
+  assert.deepEqual(reset.flags,s.flags);
+  assert.deepEqual(reset.completed,s.completed);
+  assert.deepEqual(reset.checkpoint,chapter.checkpoint);
+  completeLocation(resumed,3,'spare');
+  assert.equal(resumed.hp,undefined);
+  assert.equal(resumed.checkpoint,undefined);
+
   Storage.save(s);
   assert.deepEqual(Storage.loadSave(),s);
   Storage.resetAll();

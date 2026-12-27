@@ -1,6 +1,5 @@
 import { P } from './palette';
-import { moonWash, windowGlow } from './nightLight';
-import { PixelGrid, makeCanvas, px, fill, disc, hash, fillPoly } from './pixels';
+import { PixelGrid, makeCanvas, px, fill, disc, hash } from './pixels';
 import { seg } from './battle';
 
 // Локация 2 «Водонапорная башня»: двор у подножия, наружная лестница с двумя площадками
@@ -18,8 +17,8 @@ export const TW = {
   start: { x: 75, y: 389 },
   draft: { x: 236, y: 294 },
   pigeon: { x: 276, y: 198 },
-  nest: { x: 172, y: 90 },
-  vane: { x: 336, y: 92 },
+  nest: { x: 181, y: 98 },
+  vane: { x: 277, y: 97 },
   toolbox: { x: 384, y: 370 },
   oil: { x: 284, y: 292 },
 };
@@ -27,7 +26,7 @@ export const TW = {
 export const YARD: Rect = [10, 354, 460, 48];
 export const LANDING1: Rect = [182, 280, 128, 22];
 export const LANDING2: Rect = [182, 184, 128, 22];
-export const GALLERY: Rect = [126, 62, 228, 46];
+export const GALLERY: Rect = [158, 83, 164, 25];
 
 /** Где можно ходить. Пролёты лестницы стыкуются с площадками внахлёст. */
 export const FLOORS: Rect[] = [
@@ -56,9 +55,6 @@ export const TW_PROPS: TProp[] = [
   { key: 'tw_toolbox', x: TW.toolbox.x, y: TW.toolbox.y, solid: [14, 3] },
   { key: 'tw_lamp', x: 150, y: 390, solid: [3, 2] },
   { key: 'op_sign', x: 206, y: 374, solid: [4, 3] },
-  { key: 'op_bush', x: 334, y: 378, solid: [14, 4] },
-  { key: 'op_bush', x: 26, y: 389, solid: [23, 8] },
-  { key: 'op_bush', x: 455, y: 389, solid: [23, 8] },
 ];
 
 /** Пять веток для гнезда: две во дворе, по одной на площадках и на галерее. */
@@ -67,7 +63,7 @@ export const BRANCHES = [
   { x: 421, y: 390 },
   { x: 196, y: 293 },
   { x: 222, y: 197 },
-  { x: 222, y: 82 },
+  { x: 222, y: 96 },
 ];
 
 /** Что можно осмотреть ПРОБЕЛОМ (тексты — в data/tower.ts). */
@@ -78,8 +74,8 @@ export const TW_LOOKS: { key: string; x: number; y: number; r: number }[] = [
   { key: 'lamp', x: 150, y: 388, r: 10 },
   { key: 'window1', x: 237, y: 280, r: 14 },
   { key: 'window2', x: 237, y: 184, r: 14 },
-  { key: 'tank', x: 240, y: 62, r: 30 },
-  { key: 'view', x: 240, y: 108, r: 26 },
+  { key: 'tank', x: 240, y: 83, r: 12 },
+  { key: 'view', x: 240, y: 108, r: 12 },
 ];
 
 // ---------- фон ----------
@@ -121,31 +117,62 @@ function drawErased(ctx: CanvasRenderingContext2D, [x, y, w, h]: Rect): void {
   for (let ty = y + 3; ty < y + h - 1; ty += 4) for (let i = 2; i < w - 2; i += 3) px(ctx, x + i, ty, P.paperDark);
 }
 
+/** Один и тот же рассвет с земли, с лестницы и с верхней галереи. */
+export function dawn(ctx:CanvasRenderingContext2D,w:number,horizon:number,bottom:number) {
+  const sky=ctx.createLinearGradient(0,0,0,horizon);
+  sky.addColorStop(0,'#98c9ed');
+  sky.addColorStop(.42,'#c7d4ee');
+  sky.addColorStop(.8,'#ffc1b1');
+  sky.addColorStop(1,'#ffb478');
+  ctx.fillStyle=sky;
+  ctx.fillRect(0,0,w,horizon);
+  for(let i=0;i<18;i++){
+    const x=Math.floor(hash(i,3,7)*w),y=Math.floor(hash(i,3,4)*horizon*.87);
+    for(let j=0;j<8;j++){
+      const len=Math.floor(hash(i,j,85)*35)+10;
+      fill(ctx,x-len+j*2,y+Math.floor(j/3),len,1,'#fff5db19');
+    }
+  }
+  const fields=ctx.createLinearGradient(0,horizon,0,bottom);
+  fields.addColorStop(0,'#cc9c87');
+  fields.addColorStop(.28,'#bd9566');
+  fields.addColorStop(.7,'#99824c');
+  fields.addColorStop(1,'#707540');
+  ctx.fillStyle=fields;
+  ctx.fillRect(0,horizon,w,bottom-horizon);
+  for(let x=0;x<w;x++){
+    fill(ctx,x,horizon-Math.floor(hash(x,0,65)*3),1,3,'#86637666');
+    for(let y=horizon+2;y<bottom;y++){
+      const n=hash(x,y,77);
+      if(n>.86)fill(ctx,x,y,n>.99?6:2,1,n>.95?'#ffde8a63':'#50354036');
+    }
+  }
+  for(const [u,v,k] of [[.064,.4,1],[.28,.2,.6],[.76,.25,.75],[.925,.55,1]]){
+    const x=Math.round(w*u), y=Math.round(horizon+v*(bottom-horizon));
+    const s=Math.round(10*k);
+    fill(ctx,x-s,y-s,2*s,s,'#efbf90');
+    fill(ctx,x+s/2,y-s,s/2,s,'#ad705e');
+    fill(ctx,x-4,y-s-5,2,6,'#815056');
+    for(let i=0;i<s*.6;i++)fill(ctx,x-s-1+i,y-s-i,2*s+2-2*i,1,i%2?'#9c4c42':'#b45d40');
+    for(let i=2;i<2*s-2;i+=5){
+      fill(ctx,x-s+i,y-s+2,2,3,'#524057');
+      px(ctx,x-s+i,y-s+2,'#fecf87');
+    }
+    fill(ctx,x-s-3,y,2*s+6,1,'#61464588');
+    const tx=x+(x<w/2?1:-1)*(s+7);
+    fill(ctx,tx,y-12,2,13,'#6a4645');
+    for(let i=0;i<48;i++){
+      const a=i*2.4,r=Math.sqrt(i)*.78;
+      fill(ctx,Math.round(tx+Math.cos(a)*r),Math.round(y-12+Math.sin(a)*r*1.35),2,3,
+        ['#975338','#c77734','#b26439','#f7a737'][Math.floor(hash(i,x,36)*4)]);
+    }
+  }
+}
+
 export function drawTower(): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(TW_W, TW_H);
 
-  const sky = ctx.createLinearGradient(0, 0, 0, 315);
-  sky.addColorStop(0, '#91b9dd');
-  sky.addColorStop(.5, '#bdc8e4');
-  sky.addColorStop(.79, '#efb8a5');
-  sky.addColorStop(1, '#ffce91');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, TW_W, TW_H);
-
-  // город вдали — серый, туман уже стёр его цвет
-  for (const [from, to] of [[-6, 172], [306, TW_W + 6]]) {
-    for (let x = from, i = 0; x < to; i++) {
-      const w = 26 + Math.floor(hash(i, from, 52) * 12);
-      const h = 34 + Math.floor(hash(i, from, 53) * 26);
-      const top = 352 - h;
-      disc(ctx, x + w / 2, top - 8, 9, P.fog);
-      fill(ctx, x, top, w, h, P.pencil);
-      fillPoly(ctx, [[x - 2, top + 1], [x + w / 2, top - 12], [x + w + 2, top + 1]], () => P.ink3);
-      for (let wy = top + 6; wy < 344; wy += 10)
-        for (let wx = x + 4; wx < x + w - 4; wx += 8) fill(ctx, wx, wy, 3, 4, hash(wx, wy, 54) > 0.7 ? P.paperDark : P.fog);
-      x += w + 3;
-    }
-  }
+  dawn(ctx,TW_W,316,356);
 
   // ствол башни — кирпич
   const sx0 = 170, sx1 = 310, sy0 = 112, sy1 = 354;
@@ -182,43 +209,37 @@ export function drawTower(): HTMLCanvasElement {
   disc(ctx, 240, 325, 8, P.wood);
   for (let x = 235; x < 248; x += 4) fill(ctx, x, 320, 1, 34, P.woodDark);
   fill(ctx, 244, 338, 3, 4, P.gold);
-  // окна: нижнее разбито — оттуда дует
-  for (const [wy, broken] of [[254, true], [158, false]] as const) {
-    fill(ctx, 229, wy, 16, 20, P.brickDark);
-    disc(ctx, 237, wy + 1, 8, P.brickDark);
-    fill(ctx, 231, wy + 2, 12, 18, P.ink2);
-    disc(ctx, 237, wy + 3, 6, P.ink2);
-    if (broken) {
-      for (const [a, b, c2, d] of [[231, 8, 236, 2], [236, 2, 239, 10], [239, 10, 243, 5]]) for (let i = 0; i <= 6; i++) px(ctx, a + ((c2 - a) * i) / 6, wy + b + ((d - b) * i) / 6, P.fogLight);
-    } else {
-      fill(ctx, 236, wy + 2, 1, 18, P.metalDark);
-      fill(ctx, 231, wy + 10, 12, 1, P.metalDark);
-      px(ctx, 233, wy + 5, P.water2);
-    }
-  }
-  moonWash(ctx);
-  windowGlow(ctx, 237, 167, 16);
-  for (const wx of [232, 238]) {
-    fill(ctx, wx, 161, 3, 6, P.goldDark);
-    fill(ctx, wx, 170, 3, 6, P.strawLight);
+  for (const wy of [254,158]) {
+    disc(ctx,237,wy,7,P.brickDark);
+    fill(ctx,230,wy,15,20,P.brickDark);
+    disc(ctx,237,wy,5,P.ink2);
+    fill(ctx,232,wy,11,18,P.ink2);
+    for(const x of [235,239]) fill(ctx,x,wy-3,1,21,P.metalDark);
+    for(const y of [2,8,14]) fill(ctx,232,wy+y,11,1,P.metalDark);
+    fill(ctx,229,wy+20,17,1,P.brickLight);
   }
   // карниз под галереей
   fill(ctx, sx0 - 6, 108, sx1 - sx0 + 12, 6, P.brickDark);
   for (let x = sx0 - 4; x < sx1 + 4; x += 6) fill(ctx, x, 114, 3, 3, P.brickDark);
   fill(ctx, sx0 - 6, 108, sx1 - sx0 + 12, 1, P.brickLight);
   // кронштейны галереи
-  for (const bx of [132, 160, 320, 348]) for (let i = 0; i < 10; i++) fill(ctx, bx + (bx < 240 ? i : -i), 108 + i, 2, 1, P.woodDark);
+  for (const bx of [160, 320]) for (let i = 0; i < 10; i++) fill(ctx, bx + (bx < 240 ? i : -i), 108 + i, 2, 1, P.woodDark);
 
   // Кирпичный оголовок станционной башни с плоской крышкой.
-  for(let y=19;y<66;y++)for(let x=170;x<310;x++){
+  for(let y=63;y<83;y++)for(let x=170;x<310;x++){
     const row=Math.floor(y/3);
     const seam=y%3===0||(x+row%2*4)%8===0;
     px(ctx,x,y,seam?'#663e40':x<195?'#754040':hash(x>>3,row,6)>.55?'#a2543c':'#b36945');
   }
-  for(const x of [182,213,252,289])fill(ctx,x,29,5,12,P.ink2);
-  fill(ctx,166,17,148,4,P.ink);
-  fill(ctx,171,16,138,1,P.wood);
-  fill(ctx,170,53,140,2,P.woodDark);
+  for(const x of [182,213,252,289]){
+    disc(ctx,x+2,69,2,P.ink2);
+    fill(ctx,x,69,5,9,P.ink2);
+    fill(ctx,x+2,68,1,10,P.metalDark);
+    fill(ctx,x,73,5,1,P.metalDark);
+  }
+  fill(ctx,166,60,148,4,P.ink);
+  fill(ctx,171,59,138,1,P.wood);
+  fill(ctx,170,81,140,2,P.woodDark);
 
   // Серая плитка верхней галереи, как и в бою с флюгером.
   const [gx, gy, gw, gh] = GALLERY;
@@ -229,7 +250,7 @@ export function drawTower(): HTMLCanvasElement {
       const seam = (y-gy)%6===5 || (x-gx)%14===13;
       px(ctx,x,y,seam?'#414852':(y-gy)%6===0?'#afb3b4':hash(col,row,58)>.55?'#767c87':'#868995');
     }
-  fill(ctx, gx, 64, gw, 2, P.ink3); // тень от бака
+  fill(ctx, gx, gy, gw, 2, P.ink3); // тень от бака
   // перила спереди (проход к лестнице открыт)
   for (let x = gx; x < gx + gw; x++) {
     if (x >= 288 && x <= 308) continue;
@@ -250,13 +271,25 @@ export function drawTower(): HTMLCanvasElement {
   for (const [x, y, w, h] of FLOORS.slice(1)) if (w === 16) for (let j = y; j < y + h; j += 2) px(ctx, x + w, j, P.brickDark);
 
   // двор: брусчатка
-  for (let y = 352; y < TW_H; y++)
-    for (let x = 0; x < TW_W; x++) {
-      const row = Math.floor((y - 352) / 5), off = row % 2 ? 3 : 0;
-      let col: string = (y - 352) % 5 === 4 || (x + off) % 7 === 6 ? P.cobbleDark : hash(x >> 2, row, 59) > 0.8 ? P.road : P.cobble;
-      if (hash(x, y, 60) > 0.985) col = P.grass3; // травинки между камней
-      px(ctx, x, y, col);
+  const tones=['#897979','#82808a','#928582','#a29a8c','#9e8c86','#8b8891'];
+  for(let y=347;y<405;y++)for(let x=0;x<TW_W;x++){
+    if(x>=168 && x<312 && y<354)continue;
+    const edge=350+Math.sin(x*.09)*1.5+hash(x,y,15)*5;
+    if(y<edge)continue;
+    const row=Math.floor((y-347)/5),sx=x+(row%2)*4, tile=Math.floor(sx/8);
+    const dy=(y-347)%5,n=hash(tile,row,86);
+    const seam=dy===4||sx%8===7||(!dy&&sx%8===0);
+    const face=tones[Math.floor(n*tones.length)];
+    px(ctx,x,y,seam?'#5e5660':dy===0?'#bdb09d':hash(x,y,81)>.94?'#766873':face);
+    if(y-edge<3)px(ctx,x,y,'#8a883b70');
+    if(n>.94 && dy===sx%8)px(ctx,x,y,'#584856');
+  }
+  for(const [x,y] of [[34,387],[343,378]]){
+    for(let i=-6;i<=6;i++){
+      const h=2+Math.floor(hash(x,i,60)*5);
+      for(let j=0;j<h;j++)px(ctx,x+i+Math.round(i*j*.1),y-j,j<h/2?'#556132':i%2?'#babe54':'#879644');
     }
+  }
   for (let x = 160; x < 320; x++) if (hash(x, 1, 61) < 0.7) px(ctx, x, 354, P.ink3); // тень башни
   fill(ctx, 0, 405, TW_W, 15, P.grass3);
   return c;

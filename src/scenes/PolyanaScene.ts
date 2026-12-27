@@ -334,7 +334,7 @@ export class PolyanaScene extends BaseScene {
           this.busy = true;
           this.standStill();
           this.paw();
-          this.say([[NARR, POLYANA.stallionAgain]], () => this.encounter('stallion', this.stallion));
+          this.say([[NARR, POLYANA.stallionAgain]], () => this.hunterAppears());
         } else this.stallionBlock();
       }
     }
@@ -552,27 +552,66 @@ export class PolyanaScene extends BaseScene {
     });
   }
 
-  /**
-   * Путь вожака с холма к месту spot: вдоль правой стенки загона снаружи,
-   * а если Ника внутри — прыжок через изгородь.
-   */
-  private stallionRun(spot: { x: number; y: number }, done: () => void): void {
-    const st = this.stallion;
-    if (!st) { done(); return; }
+  private hunterAppears(): void {
+    const st=this.stallion;
+    if(!st){ this.busy=false; return; }
+    this.busy=true;
+    const cam=this.cameras.main;
+    this.tweens.killTweensOf(st);
+    st.stop().setFrame('idle').setAngle(0).setFlipX(false);
+    const rider=this.add.sprite(st.x,st.y-21,'night_rider','idle')
+      .setOrigin(.5,1).setDisplaySize(39,39).setDepth(st.depth+1);
+    const size=rider.frame.width;
+    rider.setCrop(0,size, size,0);
+    cam.stopFollow();
+    cam.pan(PY.stallion.x,PY.stallion.y-26,350,'Sine.easeInOut');
+    Sfx.wind();
+    this.tweens.addCounter({
+      from:0,to:size,duration:390,
+      onUpdate:tw=>{
+        const h=Math.round(tw.getValue()??0);
+        rider.setCrop(0,size-h,size,h);
+      },
+      onComplete:()=>{
+        rider.setCrop();
+        cam.startFollow(st,true,.32,.32,0,26);
+        const mounted=()=>rider.setPosition(st.x+2,st.y-21).setDepth(st.depth+1);
+        this.events.on('postupdate',mounted);
+        this.stallionRun(()=>{
+          this.events.off('postupdate',mounted);
+          mounted();
+          cam.stopFollow();
+          cam.pan(st.x,st.y-26,260,'Sine.easeOut');
+          const side=this.nika.x<st.x?1:-1;
+          rider.setDepth(st.y+10);
+          this.tweens.addCounter({
+            from:0,to:1,duration:420,
+            onUpdate:tw=>{
+              const t=tw.getValue()??0;
+              rider.setPosition(st.x+2+side*35*t,st.y-21+29*t-18*Math.sin(t*Math.PI));
+            },
+            onComplete:()=>{
+              Sfx.step();
+              this.time.delayedCall(280,()=>this.encounter('stallion'));
+            },
+          });
+        });
+      },
+    });
+  }
+
+  private stallionRun(done: () => void): void {
+    const st = this.stallion!;
     const pd = PADDOCK;
+    const spot={x:pd.x+pd.w/2,y:pd.y+pd.h/2};
     const ex = pd.x + pd.w + 18;
-    const inside = this.inPaddock(spot.x, spot.y);
-    const midY = inside ? Phaser.Math.Clamp(spot.y, pd.y + 14, pd.y + pd.h - 16) : spot.y;
-    st.setFlipX(false).play('keeper_stallion-trot-idle');
+    const midY = spot.y;
+    st.play('keeper_stallion-trot-idle');
     Sfx.hoof();
     this.tweens.add({
       targets: st, x: ex, y: midY, duration: 650, ease: 'Sine.easeIn',
       onUpdate: () => st.setDepth(st.y),
       onComplete: () => {
-        if (!inside) {
-          this.tweens.add({ targets: st, x: spot.x, y: spot.y, duration: 400, ease: 'Sine.easeOut', onUpdate: () => st.setDepth(st.y), onComplete: () => { st.stop().setFrame('idle'); done(); } });
-          return;
-        }
         // прыжок через изгородь: по дуге и поверх неё; кони расступаются
         this.makeRoom(spot, true);
         Sfx.whoosh();
@@ -586,7 +625,12 @@ export class PolyanaScene extends BaseScene {
             st.setPosition(x0 + (spot.x - x0) * t, y0 + (spot.y - y0) * t - this.jumpHeight);
             st.stop().setFrame(t<.4?'ready':'cast');
           },
-          onComplete: () => { st.setFrame('idle').setDepth(spot.y); Sfx.hoof(); this.cameras.main.shake(150, 0.003); done(); },
+          onComplete: () => {
+            this.jumpHeight=0;
+            st.stop().setFrame('idle').setPosition(spot.x,spot.y).setDepth(spot.y);
+            Sfx.hoof();
+            done();
+          },
         });
       },
     });
@@ -622,7 +666,7 @@ export class PolyanaScene extends BaseScene {
     });
   }
 
-  /** Табун в цвете → кони радуются, вожак на холме встаёт на дыбы и идёт на Нику. */
+  /** Когда весь табун в цвете, появляется Ловчий. */
   private wakeStallion(): void {
     this.herdCheer();
     const cam = this.cameras.main;
@@ -634,13 +678,7 @@ export class PolyanaScene extends BaseScene {
       cam.shake(400, 0.004);
       const seq: Seq = [[NARR, POLYANA.herdDone]];
       if (this.guide()) seq.push([TIM, POLYANA.herdDoneTim]);
-      this.say(seq, () => {
-        const st = this.stallion;
-        if (!st) { this.busy = false; return; }
-        // жеребец спускается с холма к Нике — в обход загона и через изгородь
-        cam.startFollow(this.nika, true, 0.12, 0.12);
-        this.stallionRun(this.stallionSpot(), () => this.encounter('stallion', st));
-      });
+      this.say(seq, () => this.hunterAppears());
     });
   }
 

@@ -20,6 +20,8 @@ export interface GuideState {
 export interface SaveData {
   version: 1;
   heroId: string;
+  hp?: number;
+  checkpoint?: Omit<SaveData, 'checkpoint'>;
   /** Самая дальняя открытая точка карты (0..8). */
   unlocked: number;
   /** Где стоит герой на карте. */
@@ -123,8 +125,24 @@ export function canEnter(s: SaveData, id: number): boolean {
   return Number.isInteger(id) && id >= 0 && id <= LAST_LOCATION && id === s.unlocked && s.completed[id] === null;
 }
 
+// Возврат из боя, с карты и из слота не должен сдвигать начало главы.
+export function beginChapter(s: SaveData, id: number): void {
+  if (!canEnter(s,id) || s.checkpoint?.current === id) return;
+  const { checkpoint, hp, ...start } = s;
+  s.checkpoint = structuredClone({ ...start, current:id });
+}
+
+export function restartChapter(s: SaveData): SaveData {
+  const start = structuredClone(s.checkpoint ?? s);
+  delete start.hp;
+  beginChapter(start,start.current);
+  return start;
+}
+
 export function completeLocation(s: SaveData, id: number, choice: Choice): void {
   if (!canEnter(s, id) || (id === 0) !== (choice === 'calm')) return;
+  delete s.hp;
+  delete s.checkpoint;
   s.completed[id] = choice;
   if (choice === 'spare') s.memory += 1;
   else if (choice === 'erase') { s.emptiness += 1; s.erasedKeepers += 1; }

@@ -3,6 +3,24 @@
 
 let ctx: AudioContext | null = null;
 let muted = false;
+let ringing: OscillatorNode | undefined;
+
+function ring() {
+  if (!ctx || muted) return;
+  const t = ctx.currentTime;
+  const wave = ctx.createOscillator(), gain = ctx.createGain();
+  wave.frequency.setValueAtTime(3050,t);
+  wave.frequency.linearRampToValueAtTime(2940,t+5);
+  gain.gain.setValueAtTime(0,t);
+  gain.gain.linearRampToValueAtTime(.016,t+.12);
+  gain.gain.linearRampToValueAtTime(.009,t+4.5);
+  gain.gain.linearRampToValueAtTime(0,t+5);
+  wave.connect(gain).connect(ctx.destination);
+  ringing = wave;
+  wave.onended = () => { if (ringing === wave) ringing = undefined; };
+  wave.start(t);
+  wave.stop(t+5);
+}
 
 export function unlockAudio(): void {
   if (ctx) { if (ctx.state === 'suspended') void ctx.resume(); return; }
@@ -37,7 +55,8 @@ export const Sfx = {
   step: () => tone(120 + Math.random() * 30, 0.03, 'triangle', 0.05),
   magic: () => { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.18, 'triangle', 0.05), i * 90)); },
   sad: () => { [392, 349, 311, 262].forEach((f, i) => setTimeout(() => tone(f, 0.25, 'triangle', 0.05), i * 160)); },
-  toggleMute: () => { muted = !muted; return muted; },
+  ring,
+  toggleMute: () => { muted = !muted; if (muted) ringing?.stop(); return muted; },
   isMuted: () => muted,
 
   // --- бой ---

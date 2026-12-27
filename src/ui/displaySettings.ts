@@ -27,6 +27,10 @@ export function setupDisplaySettings(): void {
 
   function showPanel(open: boolean): void {
     panel.hidden = !open;
+    if (!open) {
+      panel.querySelector('details')?.removeAttribute('open');
+      panel.scrollTop = 0;
+    }
     settings.setAttribute('aria-expanded', String(open));
   }
 
@@ -94,6 +98,13 @@ export function setupDisplaySettings(): void {
     void toggleFullscreen();
   });
 
+  const help = panel.querySelector('details')!;
+  help.addEventListener('toggle', () => {
+    if (help.open) panel.scrollTop = help.offsetTop - panel.offsetTop;
+    else panel.scrollTop = 0;
+    window.dispatchEvent(new CustomEvent('game-help',{detail:help.open}));
+  });
+
   settings.addEventListener('click', () => {
     unlockAudio();
     const opening = panel.hidden;
@@ -149,10 +160,11 @@ export function setupDisplaySettings(): void {
       return;
     }
 
+    if (help.open && event.code !== 'Escape') event.stopImmediatePropagation();
     // У кнопок остаётся нативное управление с клавиатуры, отдельно от Phaser.
     const onSettings = event.target === settings || (event.target instanceof Node && panel.contains(event.target));
     if (onSettings && (event.code === 'Space' || event.code === 'Enter')) event.stopImmediatePropagation();
-    if (event.code === 'Escape' && !panel.hidden && !document.fullscreenElement) {
+    if (event.code === 'Escape' && !panel.hidden) {
       event.preventDefault();
       event.stopImmediatePropagation();
       Sfx.cancel();

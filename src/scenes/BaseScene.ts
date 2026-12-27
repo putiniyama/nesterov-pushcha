@@ -1,5 +1,7 @@
 import { sceneryProp } from '../art/contact';
 import { bindTouchKeys, inputHint, touchMode } from '../ui/touch';
+import { beginChapter } from '../state/GameState';
+import { LOCATIONS } from '../data/locations';
 import { Session } from '../state/storage';
 import { Sketch } from '../ui/Sketch';
 import Phaser from 'phaser';
@@ -50,6 +52,10 @@ export abstract class BaseScene extends Phaser.Scene {
 
   /** Вызывать первой строкой в create(). */
   protected setup(bg: string = P.ink): void {
+    const state = Session.save;
+    if (state && LOCATIONS[state.current]?.scene === this.sys.settings.key) {
+      beginChapter(state, state.current);
+    }
     const caption = document.getElementById('touch-caption');
     if (caption) caption.textContent = '';
     this.leaving = false;

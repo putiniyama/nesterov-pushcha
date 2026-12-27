@@ -34,6 +34,20 @@ with sync_playwright() as p:
           })
         }""")
     t.wait_for_timeout(650)
+    t.locator('#settings-toggle').tap()
+    t.locator('#controls-help summary').tap()
+    t.wait_for_function('()=>game.isPaused')
+    assert t.evaluate('''()=>{
+      const help=document.querySelector('#controls-help');
+      const panel=document.querySelector('#settings-panel');
+      const r=panel.getBoundingClientRect();
+      return help.open && r.left>=0 && r.top>=0 && r.right<=innerWidth && r.bottom<=innerHeight &&
+        panel.scrollHeight>panel.clientHeight && help.textContent.includes('F2');
+    }''')
+    capture('controls')
+    t.locator('#controls-help summary').tap()
+    t.wait_for_function('()=>!game.isPaused')
+    t.locator('#settings-toggle').tap()
     capture('title')
     check_bounds()
     tap('Space')

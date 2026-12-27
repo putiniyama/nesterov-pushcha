@@ -165,7 +165,12 @@
 
       #settings-panel {
         --frame: var(--gold);
-        min-width: 264px;
+        width: min(374px, 90vmax);
+        box-sizing: border-box;
+        max-height: calc(100dvh - 92px);
+        overflow-y: auto;
+        touch-action: pan-y;
+        overscroll-behavior: contain;
         padding: 10px 10px 8px;
         text-align: left;
       }
@@ -241,6 +246,11 @@
       .settings-item:hover:not(:disabled) .item-key,
       .settings-item:focus-visible:not(:disabled) .item-key { color: var(--paper-dark); }
       .settings-item:disabled { opacity: 0.5; cursor: default; }
+
+      #controls-help summary { color:var(--gold); cursor:pointer; padding:10px 6px; }
+      #controls-help { font: 15px/1.45 system-ui,sans-serif; color:var(--paper); }
+      #controls-help p { margin: 0 6px 12px; }
+      #controls-help strong { color:var(--gold); }
 
       .settings-foot {
         margin: 8px 2px 0;
@@ -441,6 +451,19 @@
               <span class="item-key">TOUCH</span>
             </button>
           </div>
+          <details id="controls-help">
+            <summary>Управление и правила</summary>
+            <p><strong>Стрелки или W A S D</strong> — ходить, выбирать пункт, листать страницы и перемещать искру в бою.</p>
+            <p><strong>Пробел, Z или Enter</strong> (включая цифровую клавиатуру) — подтвердить выбор, осмотреть предмет вблизи, поговорить, раскрыть реплику или читать дальше.</p>
+            <p><strong>Esc, X или Backspace</strong> — назад, отменить выбор или выйти на карту. Удерживай, чтобы пропустить вступление. На карте откроется меню игры. Esc закрывает настройки.</p>
+            <p><strong>На карте</strong> открой журнал клавишей J, альбом — B. Для повторного посещения пройденного места нажми R. На титульном экране R открывает подтверждение сброса. В альбоме выбери два фрагмента по очереди, чтобы поменять их местами.</p>
+            <p><strong>Бой.</strong> Выбери команды для каждого героя. При ударе нажми подтверждение, когда бегунок попадёт в золотую рамку слева, для ритма — на четвёртый удар. Удар любого героя блокирует рост пощады на весь ход. Для мирного исхода набери 100% действиями и выбери «Пощада».</p>
+            <p><strong>Уклонение.</strong> Проведи искру между снарядами. Держи C или Ctrl для точного шага. При наличии голубой полоски замедлятся и снаряды. В испытаниях следуй подсказкам над полем.</p>
+            <p><strong>Здоровье</strong> сохраняется до конца локации. Лечись предметами в бою. На нуле начнёшь локацию заново. После её прохождения здоровье восстановится.</p>
+            <p><strong>На сенсорном экране</strong> веди джойстик, нажимай команды или кнопки на экране. «Точно» замедляет движение. Для рисунка веди пальцем или мышью от пера по контуру либо удерживай указанную стрелку.</p>
+            <p><strong>F или Alt + Enter</strong> — полный экран. <strong>M</strong> — включить или выключить звук.</p>
+            <p><strong>В редакторе</strong> стрелки влево и вправо меняют раздел. F2 возвращает в редактор. Перед боем 1 — сражаться, 2 — пощадить, 3 — развеять.</p>
+          </details>
           <p class="settings-foot">F / Alt+Enter · M звук · ESC закрыть</p>
         </div>
         <p id="fullscreen-status" class="pixel-panel" role="status" hidden></p>

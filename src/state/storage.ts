@@ -43,6 +43,13 @@ function restore(s: SaveData | null): SaveData | null {
       c === 'spare' || c === 'erase' || (i === 0 && c === 'calm'))) return null;
 
   migrateSave(s);
+  if (!s.hp || !count(s.hp)) delete s.hp;
+  if (s.checkpoint) {
+    const start = s.checkpoint;
+    delete s.checkpoint;
+    if (!('checkpoint' in Object(start)) && restore(start) && start.current === done &&
+        start.unlocked === done && start.heroId === s.heroId) s.checkpoint = start;
+  }
   s.unlocked = Math.min(done, LAST_LOCATION);
   if (!count(s.current) || s.current > s.unlocked) s.current = s.unlocked;
   if (!HEROES.some(h => h.id === s.heroId)) s.heroId = 'nika';

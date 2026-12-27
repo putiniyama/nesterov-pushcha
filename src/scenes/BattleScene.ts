@@ -1,7 +1,7 @@
 import { inputHint } from '../ui/touch';
 import { trailTextures } from '../art/trailView';
 import { ensureSketch, revealSpan } from '../art/bridge';
-import { arena, towerLevel } from '../art/arenas';
+import { arena, cornerArena, towerLevel } from '../art/arenas';
 import { chapters, progress } from '../data/journey';
 import { restored } from '../data/bridge';
 import { loadArt } from '../art/loadArt';
@@ -12,7 +12,7 @@ import {TrialView} from '../ui/TrialView';
 import {difficulty, shield, memorySkills, phaseHints} from '../data/memory';
 import { isShadow, shadows } from '../data/shadows';
 import { LOCATIONS } from '../data/locations';
-import { isBadRoute, setFlag } from '../state/GameState';
+import { beginChapter, restartChapter, newGame, newMeta, isBadRoute, setFlag } from '../state/GameState';
 import Phaser from 'phaser';
 import { BaseScene, Action, drawPanel } from './BaseScene';
 import { W } from '../config';
@@ -108,6 +108,9 @@ export class BattleScene extends BaseScene {
   private cfg!: BattleData;
   private enemy!: EnemyInfo;
   private enemyHp = 0;
+  private get striking(): boolean {
+    return this.members.some(m => m.plan?.cmd === 'fight');
+  }
   private mercy = 0;
   private foeGauge!: Phaser.GameObjects.Graphics;
   private magic = 0;
@@ -205,6 +208,7 @@ export class BattleScene extends BaseScene {
     this.enemyHp = this.enemy.hp;
     const state = Session.save;
     const id = this.chapterId;
+    if (state) beginChapter(state,id);
     const guardian = isShadow(this.enemy.id);
     this.guardian=guardian;
     this.stats=battleStats(id,guardian);
@@ -256,8 +260,9 @@ export class BattleScene extends BaseScene {
     const nika = HEROES.find(h=>h.id===save?.heroId) ?? HEROES[0];
     this.magic = this.cfg.training ? 0 : nika.stats.mag;
     this.members.push(this.makeMember('nika', nika.name, P.coat, nika.stats.hp, nika.stats.atk, nika.stats.def, nika.id+'b', { x: 98, y: 104 }));
+    this.members[0].hp = Math.min(save?.hp ?? nika.stats.hp,nika.stats.hp);
     if (this.cfg.training || !save || save.guide.present) {
-      this.members.push(this.makeMember('stork', 'Тимофей', P.beak, 70, 6, 3, 'storkb', { x: 40, y: 115 }));
+      this.members.push(this.makeMember('stork', 'Тимофей', P.beak, 70, 6, 3, id<2?'mistStorkb':'storkb', { x: 40, y: 115 }));
     }
 
     const width=['deer','stallion','wolf','catfish','rail'].includes(this.enemy.id)?54:38;
@@ -358,6 +363,7 @@ export class BattleScene extends BaseScene {
         Sfx.scatter();
       }
       this.drawFoeGauge();
+      this.keepHealth();
       this.go(this.cfg.returnTo,{...this.cfg.returnData,result},380);
     };
     const buttons=['Обычный бой','Пощадить','Развеять'].map((label,i)=>{
@@ -414,17 +420,17 @@ export class BattleScene extends BaseScene {
     const state=Session.save;
     if(id===0){
       arena(this,'garden');
-      for(const [x,y] of [[178,99],[192,101],[284,100],[298,98]])this.sceneryProp(x,y,'op_pumpkin').setDepth(3);
+      this.add.image(176,84,'garden_rail').setOrigin(0,1).setDisplaySize(144,12).setDepth(1);
+      for(const [x,y] of [[174,100],[194,102],[282,102],[302,100]])this.sceneryProp(x,y,'garden_pumpkin').setDepth(3);
+      this.add.image(136,117,'garden_rail').setOrigin(0,1).setDisplaySize(184,13).setDepth(12);
     }else if(id===1){
       const {x,y}=this.cfg.returnData??{};
       const level=typeof x==='number' && typeof y==='number'
         ? towerLevel(x,y) : this.enemy.id==='vane'?'gallery':'stairs';
       arena(this,level);
-    }else if(id===2){
-      this.add.image(-60,0,'py_ground').setOrigin(0).setDisplaySize(440,235);
-      this.add.image(160,96,'py_fence').setOrigin(.5,1).setDisplaySize(154,11);
-    }else if(id===3){
-      this.add.image(-37,0,'pd_ground').setOrigin(0).setDisplaySize(394,255);
+    }else if(id===2 || id===3){
+      const {x,y}=this.cfg.returnData??{};
+      cornerArena(this,id,typeof x==='number'?x:0,typeof y==='number'?y:0);
     }else if(id===4){
       ensureSketch(this.textures);
       const frame=(o:Phaser.GameObjects.Image)=>o.setPosition(0,-19).setOrigin(0).setDisplaySize(320,141);
@@ -608,7 +614,10 @@ export class BattleScene extends BaseScene {
         this.mode = 'busy';
         await this.tut('item');
         if (!this.items.length) { Sfx.deny(); this.mode = 'cmd'; this.boxTw.start('Рюкзак пуст.'); return; }
-        const list = this.items.map((id) => ({ label: ITEMS[id].name, desc: ITEMS[id].desc }));
+        const list = this.items.map(id => ({
+          label: ITEMS[id].name,
+          desc: this.striking && ITEMS[id].mercy ? 'При ударе пощада не растёт' : ITEMS[id].desc,
+        }));
         this.openList(list, (i) => {
           const id = this.items[i];
           if (id === 'ticket') {
@@ -618,6 +627,7 @@ export class BattleScene extends BaseScene {
               this.items.splice(i, 1);
               for (const member of this.members) if (member.plan?.item) this.items.push(member.plan.item);
               this.items.push(...this.keptUsed);
+              this.keepHealth();
               if (Session.save) Storage.save(Session.save);
               this.ended = true; this.mode = 'busy';
               this.go('Map');
@@ -649,6 +659,7 @@ export class BattleScene extends BaseScene {
 
   private actionHint(a:ActInfo): string {
     if (a.check) return 'Узнать о враге';
+    if (this.striking && a.mercy) return 'При ударе пощада не растёт';
     if (a.run) return 'Беги рядом с жеребёнком';
     const again = this.actsUsed.has(a.name);
     if (a.callStork) return again ? 'Уже прилетал' : 'Лечение +'+a.callStork+'   Пощада +'+a.mercy+'%';
@@ -806,7 +817,7 @@ export class BattleScene extends BaseScene {
           Sfx.act();
           this.enemyFace('happy', 1400);
           this.addMercy(it.mercy);
-          await this.say(`${m.name} приклеивает марку. Пощада +${it.mercy}%.`);
+          await this.say(this.striking ? 'Из-за удара марка не прибавила пощады.' : `${m.name} приклеивает марку. Пощада +${it.mercy}%.`);
         } else if (it.def) {
           t.def += it.def;
           Sfx.defend();
@@ -863,6 +874,7 @@ export class BattleScene extends BaseScene {
   }
 
   private addMercy(n: number): void {
+    if (this.striking) return;
     n=Math.min(100-this.mercy,n);
     if(n<=0)return;
     this.mercy += n;
@@ -1115,6 +1127,7 @@ export class BattleScene extends BaseScene {
       this.mode='trial';
       this.trialView.draw(this.spark);
       await new Promise<void>(done=>{this.trialResolve=done;});
+      if(this.ended)return;
       if(mandatory && !this.trial.passed){
         failed='Верно '+this.trial.correct+' из '+this.trial.count+'. Нужно хотя бы '+this.trial.required+'. Повтори испытание, чтобы завершить бой.';
       }
@@ -1130,7 +1143,7 @@ export class BattleScene extends BaseScene {
       if(hint)this.boxText.setText(this.enemy.id==='surveyor' && this.turn===2?'Ластик осыпается. Ищи промежуток между крошками.':hint);
       else if(this.turn===1)this.boxText.setText(this.focus
         ? inputHint('Зажми C — снаряды замедлятся, пока горит голубая полоса.','Удерживай «Точно», чтобы замедлить снаряды, пока горит голубая полоса.')+(this.skills.recover?' Без ран — +3 здоровья.':'')
-        : inputHint('Стрелки — уворот. C — точный шаг. За ход без ран после тренировки +5% пощады.','Уклоняйся джойстиком. Для точного шага удерживай «Точно».'));
+        : inputHint('Стрелки — уворот. C — точный шаг. После тренировки за ход без ран и ударов +5% пощады.','Уклоняйся джойстиком. Для точного шага удерживай «Точно».'));
       if(run)this.boxText.setText('Беги рядом! Проскакивай в просветы изгороди за жеребёнком.');
       const kind=run?'gallop':this.nextAttack();
       this.mode='dodge';
@@ -1139,6 +1152,7 @@ export class BattleScene extends BaseScene {
       this.tweens.add({targets:meter,scaleX:0,duration:this.pace.duration});
       await this.delay(this.pace.duration);
       timers.forEach(t=>t.remove());
+      if(this.ended)return;
       meter.destroy();
       this.focusBar?.destroy();
       this.focusBar=undefined;
@@ -1783,7 +1797,7 @@ export class BattleScene extends BaseScene {
   }
 
   private hitSpark(): void {
-    if (this.invuln > 0) return;
+    if (this.ended || this.invuln > 0) return;
     this.invuln = this.stats.immunity;
     if(this.protectedByAlbum){
       this.protectedByAlbum=false;
@@ -1797,7 +1811,7 @@ export class BattleScene extends BaseScene {
     const t = Phaser.Utils.Array.GetRandom(alive);
     let dmg = Math.max(1, this.enemy.atk + this.stats.damage + Phaser.Math.Between(0, 2) - t.def);
     if (t.defending) dmg = Math.ceil(dmg / 2);
-    dmg = Math.min(dmg, t.hp - (this.cfg.training ? 1 : 0));
+    dmg = Math.min(2*dmg, t.hp);
     const guide=Session.save?.guide;
     if(!this.cfg.training && !this.rescued && t.id==='nika' && t.hp-dmg<=t.maxHp*.25 &&
       (guide?.gone==='farewell' || (guide?.present && alive.some(m=>m.id==='stork')))){
@@ -1811,6 +1825,7 @@ export class BattleScene extends BaseScene {
     }
     this.turnHits++;
     t.hp -= dmg;
+    if (t.id==='nika' && t.hp===0) { this.refreshCards(); void this.lose(); return; }
     Sfx.hurt();
     this.cameras.main.shake(120, 0.004);
     this.pose(t, 'hurt');
@@ -1866,17 +1881,36 @@ export class BattleScene extends BaseScene {
     await this.finish('erase');
   }
 
+  private keepHealth(): void {
+    if (Session.save) Session.save.hp = this.members[0].hp;
+  }
+
   private async lose(): Promise<void> {
-    this.ended = true;
+    if (this.ended) return;
+    this.ended = this.leaving = true;
+    this.mode = 'busy';
+    this.trialResolve?.();
     Music.stop();
-    Sfx.sad();
-    // поражение без штрафа: бой с начала, вещи — как до боя
-    this.items.splice(0, this.items.length, ...this.itemsBackup);
-    await this.say(this.members.length > 1 ? 'Ника и Тимофей выбились из сил... Попробуем ещё раз.' : 'Ника выбилась из сил... Попробуем ещё раз.');
-    this.go('Battle', this.cfg, 600);
+    const id = this.chapterId;
+    const fresh = restartChapter(Session.save ?? newGame('nika',newMeta()));
+    Session.save = fresh;
+    Storage.save(fresh);
+    // Закрываем и поля экрана, и мобильные кнопки, включая повёрнутый режим.
+    const veil = document.createElement('div');
+    veil.style.cssText = 'position:fixed;inset:0;background:white;z-index:2147483647';
+    document.body.append(veil);
+    await veil.animate([{opacity:0},{opacity:1}],500).finished;
+    Sfx.ring();
+    await new Promise(resolve => setTimeout(resolve,5000));
+    const key = LOCATIONS[id].scene;
+    this.scene.get(key).events.once(Phaser.Scenes.Events.CREATE, () => {
+      veil.animate([{opacity:1},{opacity:0}],500).finished.then(() => veil.remove());
+    });
+    this.scene.start(key,{id});
   }
 
   private async finish(result: BattleResult): Promise<void> {
+    this.keepHealth();
     for (const m of this.alive()) {
       m.defending = false;
       if (m.id === 'nika') this.pose(m, result === 'spare' ? 'cheer' : 'idle');
