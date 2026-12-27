@@ -2,9 +2,18 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {COATS, COAT_NAMES, TRACE_COLORS, appleGrid, horseGrid, traceGrid} from '../src/art/polyana';
 import {P} from '../src/art/palette';
-import {ENEMIES} from '../src/data/battles';
+import {battleEraseText, ENEMIES} from '../src/data/battles';
+import {PONDS_TEXT} from '../src/data/ponds';
 import {puzzle} from '../src/data/journey';
 import {touchPrompt} from '../src/ui/touchHints';
+
+test('Реплика о кляксе звучит один раз в Чистых Прудах и сохраняется в отдельном бою редактора',()=>{
+  const line='Упавшая клякса теряет цвета';
+  assert.equal(battleEraseText(ENEMIES.typo,'Ponds'),undefined);
+  assert.deepEqual(PONDS_TEXT.typoErased,[line]);
+  assert.equal(battleEraseText(ENEMIES.typo,'Editor'),line);
+  assert.equal(battleEraseText(ENEMIES.hush,'Ponds'),ENEMIES.hush.eraseText);
+});
 
 test('У каждой масти свой след, у серого коня есть светлые пятна',()=>{
   assert.equal(new Set(TRACE_COLORS).size,4);

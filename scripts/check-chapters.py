@@ -99,6 +99,10 @@ with sync_playwright() as p:
           for(const [x,y] of blocked[id])expect(!c.canStand(x,y),'walkable obstacle '+x+','+y);
           const prop=key=>c.children.list.find(o=>o.texture?.key===key);
           if(id===1){
+            const tower=c.textures.get('tw_ground').getSourceImage();
+            const pixels=tower.getContext('2d').getImageData(0,0,tower.width,tower.height).data;
+            for(let i=3;i<pixels.length;i+=4)if(pixels[i]!==255)
+              throw Error('transparent tower pixel '+(i>>2)%tower.width+','+Math.floor((i>>2)/tower.width));
             expect(prop('yard_fence').depth>402 && c.canStand(170,402) && !c.canStand(170,403),'yard fence');
             expect(prop('contact_tw_nest_broken').depth<c.nest.depth,'broken nest');
           }

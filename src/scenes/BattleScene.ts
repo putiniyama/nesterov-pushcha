@@ -17,7 +17,7 @@ import Phaser from 'phaser';
 import { BaseScene, Action, drawPanel } from './BaseScene';
 import { W } from '../config';
 import { P, hex } from '../art/palette';
-import { ENEMIES, EnemyInfo, ActInfo, TUTORIAL, MemberId, AttackId, CALL_STORK } from '../data/battles';
+import { ENEMIES, EnemyInfo, ActInfo, TUTORIAL, MemberId, AttackId, CALL_STORK, battleEraseText } from '../data/battles';
 import { ITEMS } from '../data/items';
 import { attackCycle } from '../data/attackCycle';
 import { HEROES, GUIDE_NAME } from '../data/story';
@@ -26,6 +26,7 @@ import { Typewriter } from '../ui/Typewriter';
 import { Sfx, Music } from '../ui/sfx';
 import { Session, Storage } from '../state/storage';
 import { START_ITEMS, hasFlag, growPower } from '../state/GameState';
+import { alreadyCounted } from '../state/legacyChapter';
 
 /**
  * Бой в духе Deltarune: двое героев слева, враг справа.
@@ -35,7 +36,7 @@ import { START_ITEMS, hasFlag, growPower } from '../state/GameState';
 
 export interface BattleData {
   enemy: string;
-  /** Тренировка: подсказки Тимофея, HP героев не падает ниже 1, вещи потом возвращаются. */
+  /** Тренировка с подсказками Тимофея. Потраченные вещи возвращаются. */
   training?: boolean;
   returnTo: string;
   returnData?: Record<string, unknown>;
@@ -358,7 +359,7 @@ export class BattleScene extends BaseScene {
         Sfx.spare();
       }else{
         this.enemyHp=0;
-        if(!this.cfg.training && Session.save)growPower(Session.save);
+        if(!this.cfg.training && Session.save && !alreadyCounted(Session.save,this.enemy.id))growPower(Session.save);
         this.enemyPose('hurt');
         Sfx.scatter();
       }
@@ -1871,10 +1872,11 @@ export class BattleScene extends BaseScene {
       this.tweens.add({ targets: r, alpha: 1, scaleY: 1, delay: 700, duration: 500, ease: 'Back.easeOut' });
     }
     await this.delay(800);
-    await this.say(this.enemy.eraseText ?? `${this.enemy.name} рассыпалось соломой. Развеяно.`);
+    const line = battleEraseText(this.enemy, this.cfg.returnTo);
+    if (line) await this.say(line);
     // Ника становится сильнее (пока нет оружия — так)
     const save = Session.save;
-    if (save && !this.cfg.training) {
+    if (save && !this.cfg.training && !alreadyCounted(save, this.enemy.id)) {
       const add = growPower(save);
       await this.say(`Ника стала сильнее: урон +${add}% (всего +${save.power}%).`);
     }

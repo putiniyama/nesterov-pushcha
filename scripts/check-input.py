@@ -20,6 +20,23 @@ with sync_playwright() as p:
     t.goto(url)
     wait('Title')
     t.evaluate('window.scene=()=>game.scene.getScenes(true)[0]')
+    cdp=t.context.new_cdp_session(t)
+    def touch(event,*points):
+        cdp.send('Input.dispatchTouchEvent',dict(type=event,touchPoints=[
+            dict(id=i+1,x=pt[0],y=pt[1]) for i,pt in enumerate(points)]))
+    def center(selector):
+        box=t.locator(selector).bounding_box()
+        return (round(box['x']+box['width']/2),round(box['y']+box['height']/2))
+    def scroll_help(rotated):
+        panel=t.locator('#settings-panel')
+        start=panel.evaluate('p=>p.scrollTop')
+        x,y=center('#settings-panel')
+        for i in range(-80,81,20):
+            touch('touchStart' if i==-80 else 'touchMove', (x+i,y) if rotated else (x,y-i))
+            t.wait_for_timeout(40)
+        touch('touchEnd')
+        t.wait_for_function("n=>document.querySelector('#settings-panel').scrollTop>n+50",arg=start,timeout=3000)
+        assert t.evaluate('game.isPaused')
     def tap(code):
         t.locator('#touch-pad [data-code="'+code+'"]:visible').tap()
     def tap_game(x,y):
@@ -49,12 +66,24 @@ with sync_playwright() as p:
       const panel=document.querySelector('#settings-panel');
       const r=panel.getBoundingClientRect();
       return help.open && r.left>=0 && r.top>=0 && r.right<=innerWidth && r.bottom<=innerHeight &&
-        panel.scrollHeight>panel.clientHeight && help.textContent.includes('F2');
+        panel.scrollHeight>panel.clientHeight && panel.scrollWidth<=panel.clientWidth;
     }''')
+    # Название испытания и нужные клавиши должны быть видны в одном абзаце.
+    paragraphs=t.locator('#controls-help p').all_inner_texts()
+    trials=t.evaluate("""async()=>Object.values((await import('/src/data/combat.ts')).trials).map(([name])=>name)""")
+    for name in trials:
+        assert any(name in line for line in paragraphs),name
+    for name,keys in [
+        ('Скачка',['пробел','↑','прыгнуть']), ('Печать',['пробел']),
+        ('Перевод стрелок',['↑','↓']), ('Рыбалка',['пробел','подсечь','Esc','удочку']),
+        ('У моста',['←','→','пробел','билет']), ('Выбор героя',['↓','пробел','редактор']),
+        ('Перед боем в редакторе',['1','2','3','Esc','F2']),
+    ]:
+        assert any(name in line and all(k in line for k in keys) for line in paragraphs),(name,keys)
     capture('controls')
-    t.locator('#controls-help summary').tap()
-    t.wait_for_function('()=>!game.isPaused')
+    scroll_help(rotated=True)
     t.locator('#settings-toggle').tap()
+    t.wait_for_function('()=>!game.isPaused')
     capture('title')
     check_bounds()
     tap('Space')
@@ -76,6 +105,12 @@ with sync_playwright() as p:
     wait('Intro')
     check_bounds()
     capture('landscape')
+    t.locator('#settings-toggle').tap()
+    t.locator('#controls-help summary').tap()
+    t.wait_for_function('()=>game.isPaused')
+    scroll_help(rotated=False)
+    t.locator('#settings-toggle').tap()
+    t.wait_for_function('()=>!game.isPaused')
     t.keyboard.down('Escape')
     wait('Question')
     t.keyboard.up('Escape')
@@ -126,13 +161,6 @@ with sync_playwright() as p:
     t.wait_for_timeout(450)
     capture('walk')
     check_bounds()
-    cdp=t.context.new_cdp_session(t)
-    def touch(event,*points):
-        cdp.send('Input.dispatchTouchEvent',dict(type=event,touchPoints=[
-            dict(id=i+1,x=pt[0],y=pt[1]) for i,pt in enumerate(points)]))
-    def center(selector):
-        box=t.locator(selector).bounding_box()
-        return (round(box['x']+box['width']/2),round(box['y']+box['height']/2))
     x,y=center('#touch-dpad')
     before=t.evaluate('scene().nika.x')
     touch('touchStart',(x,y))

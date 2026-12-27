@@ -172,7 +172,8 @@ export function dawn(ctx:CanvasRenderingContext2D,w:number,horizon:number,bottom
 export function drawTower(): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(TW_W, TW_H);
 
-  dawn(ctx,TW_W,316,356);
+  const fieldBottom = 356;
+  dawn(ctx,TW_W,316,fieldBottom);
 
   // ствол башни — кирпич
   const sx0 = 170, sx1 = 310, sy0 = 112, sy1 = 354;
@@ -274,7 +275,8 @@ export function drawTower(): HTMLCanvasElement {
   const tones=['#897979','#82808a','#928582','#a29a8c','#9e8c86','#8b8891'];
   for(let y=347;y<405;y++)for(let x=0;x<TW_W;x++){
     if(x>=168 && x<312 && y<354)continue;
-    const edge=350+Math.sin(x*.09)*1.5+hash(x,y,15)*5;
+    // Неровный край двора должен примыкать к последнему ряду поля без просветов.
+    const edge=Math.min(fieldBottom,350+Math.sin(x*.09)*1.5+hash(x,y,15)*5);
     if(y<edge)continue;
     const row=Math.floor((y-347)/5),sx=x+(row%2)*4, tile=Math.floor(sx/8);
     const dy=(y-347)%5,n=hash(tile,row,86);

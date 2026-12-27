@@ -42,6 +42,25 @@ test('Слоты и автосохранение независимы, мигр�
   assert.equal(resumed.hp,undefined);
   assert.equal(resumed.checkpoint,undefined);
 
+  // Старый слот и сохранённая в нём промежуточная точка остаются нетронутыми.
+  const legacy = structuredClone(s);
+  legacy.current = 3;
+  legacy.flags.push('ponds_scrap0', 'ponds_typo_spare');
+  legacy.memory++;
+  const oldSlot = { ...legacy, checkpoint: structuredClone(legacy) };
+  oldSlot.flags.push('ponds_scrap1');
+  oldSlot.items.pop();
+  Slots.save(3, oldSlot);
+  const continued = Slots.load(3)!.data;
+  assert.deepEqual(continued, oldSlot);
+  const fresh = restartChapter(continued);
+  assert.deepEqual(fresh.flags, s.flags);
+  assert.deepEqual(fresh.items, s.items);
+  assert.equal(fresh.memory, s.memory);
+  assert.ok(Storage.save(fresh));
+  assert.deepEqual(Storage.loadSave(), fresh);
+  assert.deepEqual(Slots.load(3)!.data, oldSlot);
+
   Storage.save(s);
   assert.deepEqual(Storage.loadSave(),s);
   Storage.resetAll();

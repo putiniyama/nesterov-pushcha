@@ -2,6 +2,7 @@ import { shadows } from './shadows';
 import type { AttackId, EnemyInfo } from './battles';
 import { LOCATIONS } from './locations';
 import { canEnter, completeEncounter, completeLocation, hasFlag, setFlag, type SaveData } from '../state/GameState';
+import { alreadyCounted } from '../state/legacyChapter';
 
 export const keepers = ['case', 'deer', 'catfish', 'surveyor'];
 export const chapters = [
@@ -78,7 +79,7 @@ export function resolve(s: SaveData, id: number, key: string, result: 'spare'|'e
   if (key === keepers[id-5]) {
     completeLocation(s,id,result);
     if (result === 'spare') setFlag(s,'gift_' + key);
-  } else completeEncounter(s,result);
+  } else if (!alreadyCounted(s, key)) completeEncounter(s,result);
 }
 
 export const lateEnemies: Record<string,EnemyInfo> = {};

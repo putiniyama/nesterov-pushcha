@@ -1,4 +1,5 @@
 import { canEnter, completeEncounter, completeLocation, hasFlag, setFlag, type SaveData } from '../state/GameState';
+import { alreadyCounted } from '../state/legacyChapter';
 
 export const STOPS = [
   {
@@ -54,5 +55,5 @@ export function resolveBridgeFight(s: SaveData, enemy: string, result: 'spare' |
   if (enemy === 'rail') {
     completeLocation(s, 4, result);
     s.items.push('ticket');
-  } else completeEncounter(s, result);
+  } else if (!alreadyCounted(s, enemy)) completeEncounter(s, result);
 }

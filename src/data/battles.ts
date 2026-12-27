@@ -1,5 +1,6 @@
 import { shadows } from './shadows';
 import { lateEnemies } from './journey';
+import { PONDS_TEXT } from './ponds';
 // Бои: враги, их действия и реплики. Тексты можно править без программирования.
 
 export type MemberId = 'nika' | 'stork';
@@ -95,6 +96,12 @@ export interface EnemyInfo {
    * Опушка — 0, Башня — 1, Поляна — 2, Пруды — 3...
    */
   tier?: number;
+}
+
+export function battleEraseText(enemy: EnemyInfo, returnTo: string): string | undefined {
+  // На прудах рассказчик произносит эту реплику при возвращении, в том числе после пропуска боя.
+  if (enemy.id === 'typo' && returnTo === 'Ponds') return;
+  return enemy.eraseText ?? `${enemy.name} рассыпалось соломой. Развеяно.`;
 }
 
 export const ENEMIES: Record<string, EnemyInfo> = {
@@ -419,7 +426,7 @@ export const ENEMIES: Record<string, EnemyInfo> = {
     def: 1,
     intro: 'Опечатка выскакивает из строки и путает буквы!',
     notReady: 'Но опечатка всё ещё скачет.',
-    eraseText: 'Упавшая клякса теряет цвета',
+    eraseText: PONDS_TEXT.typoErased[0],
     check: 'ОПЕЧАТКА — АТК 9, ЗАЩ 1. Блёклая. Буква, которая встала не на своё место. Её буквы падают и остаются лежать.',
     acts: [
       { name: 'Осмотреть', who: 'nika', mercy: 0, repeatMercy: 0, lines: [], check: true },

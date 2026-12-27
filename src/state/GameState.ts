@@ -1,4 +1,5 @@
 import { LOCATIONS, LAST_LOCATION } from '../data/locations';
+import { rewindLegacyChapter } from './legacyChapter';
 
 /**
  * Как пройдена локация: тень пощадили или развеяли.
@@ -125,17 +126,31 @@ export function canEnter(s: SaveData, id: number): boolean {
   return Number.isInteger(id) && id >= 0 && id <= LAST_LOCATION && id === s.unlocked && s.completed[id] === null;
 }
 
+function chapterStart(s: SaveData, id: number): SaveData {
+  const start: SaveData = structuredClone(s.checkpoint?.current === id ? s.checkpoint : s);
+  delete start.checkpoint;
+  delete start.hp;
+  start.current = id;
+  // Ранее при первом входе со старым слотом могла сохраниться и середина главы.
+  rewindLegacyChapter(start);
+  return start;
+}
+
 // Возврат из боя, с карты и из слота не должен сдвигать начало главы.
 export function beginChapter(s: SaveData, id: number): void {
   if (!canEnter(s,id) || s.checkpoint?.current === id) return;
-  const { checkpoint, hp, ...start } = s;
-  s.checkpoint = structuredClone({ ...start, current:id });
+  s.checkpoint = chapterStart(s, id);
 }
 
 export function restartChapter(s: SaveData): SaveData {
-  const start = structuredClone(s.checkpoint ?? s);
-  delete start.hp;
-  beginChapter(start,start.current);
+  if (!canEnter(s, s.unlocked)) return structuredClone(s);
+  const start = chapterStart(s, s.unlocked);
+  // Сборка альбома и возврат памяти происходят на карте между посещениями.
+  if (hasFlag(s, 'repaired') && !hasFlag(start, 'repaired')) repairKeeper(start);
+  for (const flag of s.flags) {
+    if (flag.startsWith('album_') || flag === 'locked_eraser') setFlag(start, flag);
+  }
+  start.checkpoint = structuredClone(start);
   return start;
 }
 
@@ -143,6 +158,7 @@ export function completeLocation(s: SaveData, id: number, choice: Choice): void 
   if (!canEnter(s, id) || (id === 0) !== (choice === 'calm')) return;
   delete s.hp;
   delete s.checkpoint;
+  s.flags = s.flags.filter(flag => !flag.startsWith('legacy_counted_'));
   s.completed[id] = choice;
   if (choice === 'spare') s.memory += 1;
   else if (choice === 'erase') { s.emptiness += 1; s.erasedKeepers += 1; }

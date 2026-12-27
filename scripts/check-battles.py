@@ -58,6 +58,15 @@ with sync_playwright() as p:
           s.heroId='master';s.completed[1]='erase';s.erasedKeepers=s.emptiness=1;
         }
         if(cfg.album)s.flags.push('album_'+s.current);
+        if(cfg.legacy){
+          // Слот с частично собранным гнездом и двумя боями, созданный до контрольных точек.
+          s.flags=['opushka_training','tower_hello','tower_gap1','tower_branch0','tower_oil',
+                   'tower_draft_erase','tower_pigeon_spare'];
+          s.memory=s.emptiness=1;
+          s.power=2;
+          Storage.save(s);
+          Session.save=Storage.loadSave();
+        }
         active().scene.start('Battle',cfg);
       };
       const playTrial=(b,a,pressed)=>{
@@ -259,10 +268,11 @@ with sync_playwright() as p:
         print('Damage and HP across battles OK',flush=True)
 
         # Ноль у Ники заканчивает бой даже с живым Тимофеем.
-        cfg=dict(enemy='vane',returnTo='Tower',returnData=dict(id=1,enemy='vane'))
+        cfg=dict(enemy='vane',returnTo='Tower',returnData=dict(id=1,enemy='vane'),legacy=True)
         t.evaluate('cfg=>prepare(cfg)',cfg)
         wait_for_intro('vane')
         before=t.evaluate('JSON.parse(snapshot()).checkpoint')
+        assert 'tower_branch0' in t.evaluate('JSON.parse(snapshot()).flags')
         t.evaluate("""()=>{
           const b=active();
           b.items.splice(0,2);
@@ -287,7 +297,32 @@ with sync_playwright() as p:
         restored=t.evaluate("JSON.parse(snapshot())")
         assert restored["items"]==before["items"] and restored.get("hp") is None
         assert restored["checkpoint"]==before and restored["completed"]==before["completed"]
-        print('Chapter restart OK',flush=True)
+        assert restored['flags']==['opushka_training']
+        assert restored['memory']==restored['emptiness']==restored['power']==0
+        assert t.evaluate("()=>active().pickups.length===6&&active().foes.draft&&!!active().foes.pigeon")
+        assert t.evaluate("persisted()")==restored
+        print('Chapter restart from legacy save OK',flush=True)
+
+        # Реплика о кляксе должна прозвучать один раз за весь переход из боя в локацию.
+        cfg=dict(enemy='typo',returnTo='Ponds',returnData=dict(id=3,enemy='typo',x=185,y=135))
+        t.evaluate('cfg=>prepare(cfg)',cfg)
+        wait_for_intro('typo')
+        t.evaluate("""()=>{
+          const b=active(),say=b.say.bind(b);
+          window.battleLines=[];
+          b.say=line=>{battleLines.push(line);return say(line)};
+          b.mode='busy';
+          void b.erase();
+        }""")
+        t.wait_for_function("""()=>{
+          const c=active();
+          if(game.scene.isActive('Ponds'))return c.dialog.active;
+          if(c.mode==='text')c.onDown('confirm',{repeat:false});
+          return false;
+        }""")
+        lines=t.evaluate("[...battleLines,...active().dialog.lines]")
+        assert lines.count('Упавшая клякса теряет цвета')==1,lines
+        print('Single inkblot message OK',flush=True)
 
         # Билет блокируется в финале. Щит альбома и помощь аиста срабатывают по очереди.
         bag=['stamp','horseshoe','feather','berries','ticket']
